@@ -70,29 +70,43 @@ def _stopped_since(when):
         return False
 
 
-def _only_one():
-    """Holds a lock for as long as this process lives. None if another Kitchen Table has it, also when both start at the same moment."""
+def _lock():
+    """The lock of the running Kitchen Table, or None if another one has it."""
     DATA.mkdir(parents=True, exist_ok=True)
     f = (DATA / "lock").open("a+")
+    try:
+        if WIN:
+            import msvcrt
+
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
+def _only_one():
+    """Holds a lock for as long as this process lives. None if another Kitchen Table has it, also when both start at the same moment."""
     until = time.time() + 8                      # one that is just stopping lets go within seconds
     while time.time() < until:
-        try:
-            if WIN:
-                import msvcrt
-
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if f := _lock():
             return f
-        except OSError:
-            if running():
-                break
-            time.sleep(.2)
-    f.close()
+        if running():
+            break
+        time.sleep(.2)
     return None
+
+
+def _busy():
+    f = _lock()
+    if f:
+        f.close()
+    return not f
 
 
 def serve():
@@ -164,28 +178,21 @@ def open_page():
 
 
 def _gone(pid, seconds=20):
-    """Wait until that process has really ended: until then Windows does not let anybody remove its files."""
-    if WIN:
-        import ctypes
+    """Windows: wait until that process has really ended. Until then nobody can remove its files."""
+    import ctypes
 
-        k = ctypes.WinDLL("kernel32")
-        k.OpenProcess.restype = ctypes.c_void_p
-        p = k.OpenProcess(0x00100000, False, pid)                       # only the right to wait for it
-        if p:
-            k.WaitForSingleObject(ctypes.c_void_p(p), seconds * 1000)
-            k.CloseHandle(ctypes.c_void_p(p))
-        return
-    until = time.time() + seconds
-    while time.time() < until:
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return
-        time.sleep(.1)
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = ctypes.c_void_p
+    p = k.OpenProcess(0x00100000, False, pid)                           # only the right to wait for it
+    if p:
+        k.WaitForSingleObject(ctypes.c_void_p(p), seconds * 1000)
+        k.CloseHandle(ctypes.c_void_p(p))
 
 
 def stop():
-    port = running()
+    until = time.time() + 20
+    while not (port := running()) and (DATA / "lock").is_file() and _busy() and time.time() < until:
+        time.sleep(.2)                           # it is still starting, or already closing
     if port:
         try:
             pid = int(json.loads(RUN.read_text(encoding="utf-8")).get("pid") or 0)
@@ -196,7 +203,7 @@ def stop():
         until = time.time() + 15
         while running() and time.time() < until:
             time.sleep(.2)
-        if pid:
+        if WIN and pid:
             _gone(pid)
 
 

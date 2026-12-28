@@ -10,6 +10,7 @@ Start with the log:
 |---|---|
 | The installer stopped halfway | Run it again. It goes on where it can and never touches your notes. |
 | Windows warns about an unknown publisher | The file has no paid certificate. **More info**, then **Run anyway**. |
+| Uninstalling says Windows still uses files | Restart the computer and uninstall again. |
 | Anything about Docker | Run `.\start.cmd check` or `./start.sh check`: it finds the usual causes and says what to do. |
 | "`docker` is not recognized" right after installing it | Close all terminal windows, also VS Code, and open a new one. |
 | "failed to connect to the docker API" or "Is the docker daemon running?" | Open Docker Desktop, accept its terms and wait for "Engine running". On Linux: `sudo systemctl enable --now docker`. |

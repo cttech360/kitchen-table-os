@@ -3,7 +3,6 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -84,12 +83,9 @@ def test_stop_waits_until_it_is_gone(program):
     p = program("serve", wait=False)
     until = time.time() + 30
     while not (program.data / "run.json").exists() and time.time() < until:
-        time.sleep(.1)
-    assert json.loads((program.data / "run.json").read_text())["pid"] == p.pid
-    threading.Thread(target=p.wait, daemon=True).start()          # so that it does not stay behind as a finished child
+        time.sleep(.02)                                           # it does not answer yet at this moment, and stopping has to work all the same
     assert program("stop") == 0
-    time.sleep(.2)
-    assert p.poll() is not None
+    assert p.wait(5) == 0
 
 
 def test_in_docker_nothing_of_this(web):

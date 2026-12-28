@@ -20,8 +20,19 @@ No Docker, no administrator, nothing to type except on a Mac or Linux. It takes 
    **Mac (Apple chip) or Linux**: open a terminal in the folder and run `sh install.sh`.
 3. **Your browser opens** and asks for your name, where to keep your notes, whether to talk out loud, and which AI to use. That's it.
 
-From then on, use the **Kitchen Table** icon. To update, download the folder again and repeat step 2. To remove it: Windows **Settings, Apps**, or
-`sh install.sh uninstall`. Your notes always stay.
+From then on, use the **Kitchen Table** icon. To update, download the folder again and repeat step 2.
+
+**On a Mac or Linux** you can also skip the folder, now and for every update:
+`curl -fsSL https://raw.githubusercontent.com/cttech360/kitchen-table-os/main/install.sh | sh`
+
+### Remove it
+
+This removes the app, its settings and saved keys. Your notes folder always stays; delete it yourself if you want it gone too.
+
+- **Windows**: Settings, **Apps**, **Installed apps**, **Kitchen Table**, **Uninstall**. A window asks if you are sure: type `y` and press Enter.
+- **Mac**: `sh ~/Library/Application\ Support/KitchenTable/app/install.sh uninstall`
+- **Linux**: `sh ~/.local/share/kitchen-table/app/install.sh uninstall`
+- **Docker**: `docker compose down -v` in this folder, then delete the folder.
 
 **Prefer to be guided?** Open the folder in Claude Code and type `/setup`. In Codex, Gemini CLI, Cursor or another AI tool, say:
 
