@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -76,6 +77,19 @@ def test_stop_also_counts_for_a_start_that_waits(program):
     program.data.mkdir(parents=True)
     (program.data / "stopped").write_text(str(time.time() + 60))
     assert program("serve") == 0 and not (program.data / "run.json").exists()
+
+
+def test_stop_waits_until_it_is_gone(program):
+    """The installer removes files right after this, and Windows refuses that while the program is still closing."""
+    p = program("serve", wait=False)
+    until = time.time() + 30
+    while not (program.data / "run.json").exists() and time.time() < until:
+        time.sleep(.1)
+    assert json.loads((program.data / "run.json").read_text())["pid"] == p.pid
+    threading.Thread(target=p.wait, daemon=True).start()          # so that it does not stay behind as a finished child
+    assert program("stop") == 0
+    time.sleep(.2)
+    assert p.poll() is not None
 
 
 def test_in_docker_nothing_of_this(web):

@@ -26,6 +26,14 @@ function Tell($what) {
     Push-Location $App
     try { & $Py -m kitchen.desktop @what } finally { Pop-Location }
 }
+function Remove-Folder($p) {
+    # A program that is just closing, or a virus scanner, can hold on to files for some seconds
+    foreach ($try in 1..15) {
+        if (-not (Test-Path $p)) { return }
+        try { Remove-Item $p -Recurse -Force; return } catch { $why = $_.Exception.Message; Start-Sleep 1 }
+    }
+    throw "Windows still uses files in $p. Restart the computer, then do this again. ($why)"
+}
 function Get-App($to) {
     # Next to this file if it came with the whole folder, otherwise from the internet
     $from = $env:KT_HERE
@@ -62,7 +70,7 @@ function Install {
 
     Step "3 of 4  Installing. This is the long one, and many names scroll by"
     Tell @("stop")
-    if (Test-Path $App) { Remove-Item $App -Recurse -Force }
+    Remove-Folder $App
     Move-Item $new $App
     $env:UV_PYTHON_INSTALL_DIR = "$Root\python"; $env:UV_CACHE_DIR = "$Root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$Root\env"
     $env:UV_NO_CONFIG = "1"; $env:UV_PYTHON_PREFERENCE = "only-managed"; $env:VIRTUAL_ENV = $null
@@ -98,7 +106,9 @@ function Uninstall {
     Tell @("stop"); Tell @("autostart", "off")
     foreach ($l in $Links) { if (Test-Path $l) { Remove-Item $l -Force } }
     Set-Location $env:TEMP
-    if (Test-Path $Root) { Remove-Item $Root -Recurse -Force }
+    # this file itself is in the app folder, so that goes last: if something fails, removing it can be tried again
+    foreach ($n in Get-ChildItem $Root -Force) { if ($n.Name -ne "app") { Remove-Folder $n.FullName } }
+    Remove-Folder $Root
     if (Test-Path $Listed) { Remove-Item $Listed -Recurse -Force }
     Say "Removed."
 }

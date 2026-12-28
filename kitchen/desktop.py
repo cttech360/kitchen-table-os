@@ -110,7 +110,7 @@ def serve():
     server = uvicorn.Server(uvicorn.Config("kitchen.server:app", log_level="warning", server_header=False, ws_max_size=1 << 20, timeout_graceful_shutdown=3))
     # `python -m` calls this module __main__; the page's buttons look for it under its own name
     sys.modules["kitchen.desktop"] = sys.modules[__name__]
-    RUN.write_text(json.dumps({"port": port, "id": me}), encoding="utf-8")
+    RUN.write_text(json.dumps({"port": port, "id": me, "pid": os.getpid()}), encoding="utf-8")
     try:
         server.run(sockets=[sock])
     finally:
@@ -163,15 +163,41 @@ def open_page():
     return port
 
 
+def _gone(pid, seconds=20):
+    """Wait until that process has really ended: until then Windows does not let anybody remove its files."""
+    if WIN:
+        import ctypes
+
+        k = ctypes.WinDLL("kernel32")
+        k.OpenProcess.restype = ctypes.c_void_p
+        p = k.OpenProcess(0x00100000, False, pid)                       # only the right to wait for it
+        if p:
+            k.WaitForSingleObject(ctypes.c_void_p(p), seconds * 1000)
+            k.CloseHandle(ctypes.c_void_p(p))
+        return
+    until = time.time() + seconds
+    while time.time() < until:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(.1)
+
+
 def stop():
     port = running()
     if port:
+        try:
+            pid = int(json.loads(RUN.read_text(encoding="utf-8")).get("pid") or 0)
+        except (OSError, ValueError):
+            pid = 0
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/app", b'{"stop": true}', {"Content-Type": "application/json"})
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5).close()
         until = time.time() + 15
         while running() and time.time() < until:
             time.sleep(.2)
-        time.sleep(.5)
+        if pid:
+            _gone(pid)
 
 
 # ---------- start with the computer: this user only, no administrator needed

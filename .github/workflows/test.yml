@@ -38,7 +38,11 @@ jobs:
           $v; if ($v.state -ne "ready") { Get-Content "$root\data\log.txt"; exit 1 }
           if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Kitchen Table.lnk")) { throw "no icon" }
       - shell: cmd
-        run: echo y| call "%LOCALAPPDATA%\KitchenTable\app\setup.cmd" uninstall
+        run: |
+          echo y| call "%LOCALAPPDATA%\KitchenTable\app\setup.cmd" uninstall > "%TEMP%\out.txt" 2>&1
+          type "%TEMP%\out.txt"
+          if exist "%LOCALAPPDATA%\KitchenTable" for /f "usebackq delims=" %%l in ("%TEMP%\out.txt") do @echo ::error::%%l
+          exit /b 0
       - shell: pwsh
         run: if (Test-Path "$env:LOCALAPPDATA\KitchenTable") { throw "not removed" }; if (-not (Test-Path "$HOME\Vault\os")) { throw "the notes are gone" }
   install-mac-linux:
