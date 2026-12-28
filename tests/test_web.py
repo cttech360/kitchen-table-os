@@ -68,6 +68,23 @@ def test_talking_without_a_key(web):
         assert [g["type"] for g in got] == ["you", "state", "done"] and "API key" in got[2]["error"]
 
 
+def test_silence_is_explained(web, monkeypatch):
+    """Voice is on but still starting, or broken: the answer says so, and open pages hear it when voice is ready."""
+    monkeypatch.setattr(voice, "start", lambda: None)
+    monkeypatch.setattr(voice, "state", {"state": "loading", "detail": "Downloading the voice, 40%"})
+    config.save({"voice_on": True})
+    with web.websocket_connect("/ws", headers={"host": "localhost:7940", "origin": "http://localhost:7940"}) as ws:
+        assert ws.receive_json()["style"]["voice"] == "loading"
+        ws.send_json({"type": "text", "text": "hello"})
+        got = [ws.receive_json() for _ in range(4)]
+        assert [g["type"] for g in got] == ["you", "quiet", "state", "done"] and "40%" in got[1]["text"]
+        voice.state.update(state="ready", detail="Voice is on.")
+        for tell in list(voice.changed):
+            tell()
+        m = ws.receive_json()
+        assert m["type"] == "style" and m["voice"] == "ready"
+
+
 def test_sentences_and_speech():
     assert server.sentences("This is the first sentence. And th") == (["This is the first sentence."], "And th")
     assert server.sentences("Yes. That is done", True) == (["Yes. That is done"], "")
@@ -92,3 +109,31 @@ def test_every_package_it_uses_is_in_pyproject():
     same = {"jwt": "pyjwt", "py_vapid": "pywebpush", "cryptography": "pyjwt", "starlette": "fastapi", "pydantic": "fastapi", "anyio": "fastapi"}
     missing = {same.get(u, u.replace("_", "-")) for u in used if u not in sys.stdlib_module_names} - named
     assert not missing
+
+
+def test_voice_download_shows_how_far(tmp_path, monkeypatch):
+    import hashlib
+
+    src, seen = tmp_path / "from", []
+    src.mkdir()
+    (src / "a").write_bytes(b"x" * 600_000)
+    (src / "b").write_bytes(b"y" * 400_000)
+    want = {n: hashlib.sha256((src / n).read_bytes()).hexdigest() for n in "ab"}
+    url = src.as_uri() + "/"
+    monkeypatch.setattr(voice, "DIR", tmp_path / "models")
+    monkeypatch.setattr(voice, "FILES", {"a": (url, 600_000, want["a"]), "in/b": (url, 400_000, want["b"])})
+
+    class State(dict):
+        def __setitem__(self, k, v):
+            seen.append(v)
+            super().__setitem__(k, v)
+    monkeypatch.setattr(voice, "state", State())
+    voice._download()
+    assert seen[0].startswith("Downloading, 26%") and seen[-1].startswith("Downloading, 99%") and len(seen) == 5
+    voice._download()
+    assert len(seen) == 5                                              # all there: nothing is fetched twice
+    (tmp_path / "models/a").unlink()
+    (src / "a").write_bytes(b"z" * 600_000)
+    with pytest.raises(RuntimeError):
+        voice._download()
+    assert not (tmp_path / "models/a").exists()

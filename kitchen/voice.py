@@ -2,7 +2,6 @@
 import hashlib
 import io
 import re
-import shutil
 import sys
 import threading
 import urllib.request
@@ -11,52 +10,59 @@ import wave
 from . import config, vault
 
 DIR = config.DATA / "models"
-RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
-FILES = {"kokoro-v1.0.int8.onnx": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb", "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"}
-EARS, EARS_REV = "Systran/faster-whisper-base.en", "3d3d5dee26484f91867d81cb899cfcf72b96be6c"
+VOICE_FROM = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+EARS_FROM = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/"
+FILES = {                                                      # where it goes: from, size, SHA-256
+    "kokoro-v1.0.int8.onnx": (VOICE_FROM, 92361271, "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
+    "voices-v1.0.bin": (VOICE_FROM, 28214398, "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"),
+    "whisper-base.en/config.json": (EARS_FROM, 2227, "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb"),
+    "whisper-base.en/tokenizer.json": (EARS_FROM, 2128466, "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"),
+    "whisper-base.en/vocabulary.txt": (EARS_FROM, 422309, "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"),
+    "whisper-base.en/model.bin": (EARS_FROM, 145216508, "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef")}
 VOICES = {"am_michael": "Michael, American", "am_fenrir": "Fenrir, American", "am_puck": "Puck, American", "af_heart": "Heart, American", "af_bella": "Bella, American",
           "sterling": "Sterling, British", "bm_george": "George, British", "bm_fable": "Fable, British", "bf_emma": "Emma, British", "bf_isabella": "Isabella, British"}
 MIX = {"sterling": {"bm_lewis": .43, "bm_george": .285, "bm_daniel": .285}}
 state = {"state": "off", "detail": "Voice is off."}          # off | loading | ready | failed
 _say, _hear, _start = threading.Lock(), threading.Lock(), threading.Lock()
 _m = {}
+changed = []                                                  # called when voice is ready or failed, so that open pages know
 
 
-def _download(name, want):
+def _have(name):
     f = DIR / name
-    if f.is_file():
-        return f
-    DIR.mkdir(parents=True, exist_ok=True)
-    tmp, h, got = f.with_name(name + ".part"), hashlib.sha256(), 0
-    with urllib.request.urlopen(RELEASE + name, timeout=60) as r, tmp.open("wb") as out:
-        size = int(r.headers.get("Content-Length") or 0)
-        while part := r.read(1 << 20):
-            out.write(part)
-            h.update(part)
-            got += len(part)
-            state["detail"] = f"Downloading the voice, {got * 100 // size}%" if size else "Downloading the voice"
-    if h.hexdigest() != want:
-        tmp.unlink()
-        raise RuntimeError("the downloaded voice is damaged; try again")
-    tmp.replace(f)
-    return f
+    return f.is_file() and f.stat().st_size == FILES[name][1]
+
+
+def _download():
+    """Everything that is not here yet, with one percentage for all of it."""
+    total = sum(size for _, size, _ in FILES.values())
+    got = sum(FILES[n][1] for n in FILES if _have(n))
+    for name, (source, _, want) in FILES.items():
+        if _have(name):
+            continue
+        f = DIR / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp, h = f.with_name(f.name + ".part"), hashlib.sha256()
+        with urllib.request.urlopen(source + f.name, timeout=60) as r, tmp.open("wb") as out:
+            while part := r.read(1 << 18):
+                out.write(part)
+                h.update(part)
+                got += len(part)
+                state["detail"] = f"Downloading, {min(99, got * 100 // total)}% of {round(total / 1e6)} MB"
+        if h.hexdigest() != want:
+            tmp.unlink()
+            raise RuntimeError("the download was cut off or damaged; try again")
+        tmp.replace(f)
 
 
 def _load():
     try:
-        files = [_download(n, h) for n, h in FILES.items()]
-        state["detail"] = "Downloading speech recognition"
-        from faster_whisper import WhisperModel, download_model
-
-        ears = DIR / "whisper-base.en"
-        if not (ears / "ok").is_file():
-            shutil.rmtree(ears, ignore_errors=True)
-            download_model(EARS, output_dir=str(ears), revision=EARS_REV)
-            (ears / "ok").write_text("ok")
+        _download()
         state["detail"] = "Starting voice"
+        from faster_whisper import WhisperModel
         from kokoro_onnx import Kokoro
 
-        _m.update(mouth=Kokoro(str(files[0]), str(files[1])), ears=WhisperModel(str(ears), device="cpu", compute_type="int8"))
+        _m.update(mouth=Kokoro(str(DIR / "kokoro-v1.0.int8.onnx"), str(DIR / "voices-v1.0.bin")), ears=WhisperModel(str(DIR / "whisper-base.en"), device="cpu", compute_type="int8"))
         speak("Ready.")
         state.update(state="ready", detail="Voice is on.")
     except ImportError as e:
@@ -66,6 +72,8 @@ def _load():
     except Exception as e:  # noqa: BLE001
         print(f"voice: {type(e).__name__}: {e}", flush=True)
         state.update(state="failed", detail=f"Voice could not start: {str(e)[:150]}")
+    for tell in list(changed):
+        tell()
 
 
 def start():
@@ -78,6 +86,15 @@ def start():
 
 def ready():
     return state["state"] == "ready" and config.get()["voice_on"]
+
+
+def silent():
+    """Why an answer that should be heard will not be, or ""."""
+    if not config.get()["voice_on"] or state["state"] == "ready":
+        return ""
+    if state["state"] == "failed":
+        return "No sound: " + state["detail"]
+    return f"Voice is not ready yet ({state['detail']}), so this answer is only in writing."
 
 
 def _names(s):

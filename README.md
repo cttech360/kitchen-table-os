@@ -18,7 +18,7 @@ No Docker, no administrator, nothing to type except on a Mac or Linux. It takes 
 1. **Get this folder**: the green **Code** button, **Download ZIP**, and unpack it (on Windows: right-click, **Extract All**).
 2. **Windows**: double-click **Install Kitchen Table**. If Windows warns about an unknown publisher, choose **More info**, **Run anyway**.
    **Mac (Apple chip) or Linux**: open a terminal in the folder and run `sh install.sh`.
-3. **Your browser opens** and asks for your name, where to keep your notes, and which AI to use. That's it.
+3. **Your browser opens** and asks for your name, where to keep your notes, whether to talk out loud, and which AI to use. That's it.
 
 From then on, use the **Kitchen Table** icon. To update, download the folder again and repeat step 2. To remove it: Windows **Settings, Apps**, or
 `sh install.sh uninstall`. Your notes always stay.
@@ -37,7 +37,7 @@ From then on, use the **Kitchen Table** icon. To update, download the folder aga
 | **Gemini** | A Gemini API key. Read about free use first |
 | **On your computer** (experimental) | [Ollama](https://ollama.com/download) and at least 8 GB of memory. The page finds it and gets a model that fits |
 
-[docs/ai.md](docs/ai.md) compares cost and privacy. Voice is a switch in Settings.
+[docs/ai.md](docs/ai.md) compares cost and privacy. Voice can also be switched on or off later in Settings.
 
 ## Or with Docker
 

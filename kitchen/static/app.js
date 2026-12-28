@@ -204,10 +204,11 @@ function dayCards({calendar: c, weather: w}) {
 
 /* ---------- settings */
 let settingsTimer;
+const progress = (x) => { const n = x.state === 'loading' && /(\d+)%/.exec(x.detail); return n && h('progress', {max: 100, value: +n[1], 'aria-label': 'Download'}); };
 async function settingsPage() {
   const s = await api('/api/settings');
   clearTimeout(settingsTimer);
-  if (s.voice_state.state === 'loading') settingsTimer = setTimeout(() => { if (route()[0] === 'settings' && !document.activeElement.matches('input')) draw(); }, 2500);
+  if (s.voice_state.state === 'loading') settingsTimer = setTimeout(() => { if (route()[0] === 'settings' && !document.activeElement.matches('input, select')) draw(); }, 1500);
   const put = async (b, text) => { try { await api('/api/settings', b, 'PUT'); toast(text || 'Saved.'); draw(); } catch (e) { oops(e); } };
   const field = (k, props) => { const i = h('input', {type: 'text', value: s[k], ...props}); i.addEventListener('change', () => put({[k]: i.value})); return i; };
   const choice = (k, all) => h('select', {'aria-label': k, onchange: (e) => put({[k]: e.target.value})}, ...Object.entries(all).map(([v, t]) => h('option', {value: v, selected: v === s[k]}, t)));
@@ -222,7 +223,7 @@ async function settingsPage() {
       h('label', {}, 'Color'), h('div', {class: 'pick'}, ...s.colors.map((c) => h('button', {class: 'swatch', style: `background:rgb(${HUD_COLORS[c]})`, 'aria-label': cap(c), 'aria-pressed': String(c === s.color), onclick: () => put({color: c})}))))),
     aiCard(s, put),
     h('section', {class: 'card'}, h('h2', {}, 'Voice'), h('p', {class: 'dim'}, 'Listening and speaking both happen on the computer that runs Kitchen Table. Switching it on downloads about 270 MB, once. It needs about 1 GB of memory.'),
-      h('div', {class: 'set'}, h('label', {}, 'Voice'), h('div', {class: 'row'}, h('button', {class: s.voice_on ? '' : 'main', onclick: () => put({voice_on: !s.voice_on}, s.voice_on ? 'Voice is off.' : 'Voice is starting.')}, s.voice_on ? 'Switch off' : 'Switch on'), h('span', {class: s.voice_state.state === 'failed' ? 'err' : 'dim'}, s.voice_on ? s.voice_state.detail : 'Off'),
+      h('div', {class: 'set'}, h('label', {}, 'Voice'), h('div', {class: 'row'}, h('button', {class: s.voice_on ? '' : 'main', onclick: () => put({voice_on: !s.voice_on}, s.voice_on ? 'Voice is off.' : 'Voice is starting.')}, s.voice_on ? 'Switch off' : 'Switch on'), h('span', {class: s.voice_state.state === 'failed' ? 'err' : 'dim'}, s.voice_on ? s.voice_state.detail : 'Off'), s.voice_on && progress(s.voice_state),
         s.voice_on && s.voice_state.state === 'failed' && h('button', {onclick: () => put({voice_on: true}, 'Trying again.')}, 'Try again')),
         h('label', {}, 'Sounds like'), h('div', {class: 'row'}, choice('voice', s.voices), s.voice_state.state === 'ready' && s.voice_on && h('button', {onclick: () => sample(s.name)}, 'Listen')),
         h('label', {}, 'Speed'), field('speed', {type: 'number', min: .7, max: 1.5, step: .05, 'aria-label': 'Speed'}),
@@ -368,7 +369,7 @@ const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /* The first visit: who, where, which AI. Then the home page. */
 function welcome(s) {
   document.body.classList.add('welcome');
-  const name = h('input', {type: 'text', maxLength: 30, id: 'wname', autocomplete: 'given-name'}), folder = h('input', {type: 'text', value: s.folder, id: 'wfolder', spellcheck: false}), auto = h('input', {type: 'checkbox', checked: true, id: 'wauto'});
+  const name = h('input', {type: 'text', maxLength: 30, id: 'wname', autocomplete: 'given-name'}), folder = h('input', {type: 'text', value: s.folder, id: 'wfolder', spellcheck: false}), auto = h('input', {type: 'checkbox', checked: true, id: 'wauto'}), talk = h('input', {type: 'checkbox', checked: s.native, id: 'wtalk'});
   const next = h('button', {class: 'main'}, 'Next'), err = h('p', {class: 'err', role: 'alert'});
   const pick = h('div', {class: 'pick'}, ...Object.entries(s.characters).map(([k, c]) => h('button', {type: 'button', 'aria-pressed': String(k === s.character), onclick: async (e) => {
     try { await api('/api/settings', {character: k}, 'PUT'); [...pick.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget || b.contains(e.target)))); } catch (x) { oops(x); }
@@ -379,6 +380,7 @@ function welcome(s) {
       if (name.value.trim()) await api('/api/settings', {address: name.value}, 'PUT');
       await api('/api/vault', {folder: s.native ? folder.value : ''});
       if (s.native && auto.checked) await api('/api/app', {autostart: true}).catch(oops);
+      if (talk.checked) await api('/api/settings', {voice_on: true}, 'PUT').catch(oops);
       welcomeAi();
     } catch (x) { err.textContent = x.message; next.disabled = false; }
   }}, h('h1', {}, 'Welcome to your kitchen table'), h('p', {class: 'dim'}, 'Two short steps. Name, helper and AI can be changed later in Settings.'),
@@ -386,8 +388,15 @@ function welcome(s) {
     h('label', {}, 'Who should help you?'), pick,
     h('label', {htmlFor: 'wfolder'}, 'Where should your notes be?'), s.native ? folder : h('code', {}, s.folder),
     h('small', {}, 'Your notes are ordinary text files that stay in this folder. If you already have a Kitchen Table folder, name that one.'),
-    s.native && h('label', {class: 'check'}, auto, 'Start with this computer, so that reminders arrive'), err, h('div', {}, next)));
+    s.native && h('label', {class: 'check'}, auto, 'Start with this computer, so that reminders arrive'),
+    h('label', {class: 'check'}, talk, 'Talk with me out loud'), h('small', {}, 'Answers are read aloud and you can use the microphone. All of it happens on this computer. It downloads about 270 MB, once, while you go on, and needs about 1 GB of memory.'), err, h('div', {}, next)));
   name.focus();
+}
+function voiceLine(s) {
+  const p = h('p', {role: 'status'});
+  const show = (x) => { p.className = x.state === 'failed' ? 'err' : 'dim'; p.textContent = x.state === 'ready' ? 'Voice is on.' : x.state === 'failed' ? x.detail + ' You can go on, and try again later in Settings.' : `Voice: ${x.detail}. You can go on meanwhile.`; const bar = progress(x); if (bar) p.append(' ', bar); if (x.state === 'loading') setTimeout(look, 1500); };
+  const look = async () => { if (p.isConnected) show((await api('/api/settings').catch(() => ({voice_state: {state: 'loading', detail: 'Starting voice'}}))).voice_state); };
+  show(s.voice_state); return p;
 }
 async function welcomeAi() {
   const s = await api('/api/settings');
@@ -395,7 +404,7 @@ async function welcomeAi() {
   const again = () => welcomeAi();
   const done = () => { document.body.classList.remove('welcome'); welcoming = null; location.hash = '#home'; begin(); };
   welcoming = again;
-  $('#page').replaceChildren(h('div', {class: 'first'}, h('h1', {}, 'Which AI should answer?'), h('p', {class: 'dim'}, 'Notes, to-dos and reminders work without one, so you can also do this later.'), aiCard(s, put),
+  $('#page').replaceChildren(h('div', {class: 'first'}, h('h1', {}, 'Which AI should answer?'), h('p', {class: 'dim'}, 'Notes, to-dos and reminders work without one, so you can also do this later.'), aiCard(s, put), s.voice_on && voiceLine(s),
     h('div', {class: 'row'}, h('button', {class: s.ready ? 'main' : '', onclick: done}, s.ready ? 'Done, open my table' : 'Skip for now'))));
 }
 let welcoming = null;

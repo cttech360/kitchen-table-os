@@ -23,6 +23,7 @@ Start with the log:
 | ChatGPT sign-in is refused or never comes back | Do it at `http://localhost:7940` on the computer itself. OpenAI does not allow every account yet; use an API key then. See [ai.md](ai.md). |
 | "I can't reach the model at …" | Start Ollama or LM Studio's server. On Linux it must listen on Docker's address, see [ai.md](ai.md). |
 | A local model forgets things or answers nonsense | Raise its context length to 16,000 or more, or use a larger model. |
+| Answers appear but nothing is heard | Settings, Voice: is it on, and does **Listen** make a sound? If not, check the volume, the chosen speakers, and that the browser tab is not muted. If it does, set **Typed questions** to **Answer aloud too**. |
 | Voice fails or the container stops when it starts | Usually too little memory. Give Docker Desktop at least 2 GB, or leave voice off. |
 | Times are wrong | Settings, Calendar and weather, Time zone. |
 | A name is pronounced badly | Add it to `knowledge/assistant/pronunciation.md` in your vault. |

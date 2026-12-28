@@ -59,11 +59,14 @@ async def _life(_app):
     loop = asyncio.get_running_loop()
     tell = lambda c: loop.call_soon_threadsafe(lambda: _soon(everyone({"type": "due", "card": c})))  # noqa: E731
     reminders.heard.append(tell)
+    sound = lambda: loop.call_soon_threadsafe(lambda: _soon(everyone({"type": "style", **_style()})))  # noqa: E731
+    voice.changed.append(sound)
     voice.start()
     task = asyncio.create_task(_tick())
     yield
     task.cancel()
     reminders.heard.remove(tell)
+    voice.changed.remove(sound)
 
 
 app = FastAPI(title="Kitchen Table", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_life)
@@ -449,6 +452,7 @@ class Page:
         put = lambda *x: loop.call_soon_threadsafe(q.put_nowait, x)  # noqa: E731
         aloud = voice.ready() and (spoken or config.get()["speak"])
         lines: asyncio.Queue = asyncio.Queue()
+        broken = False
 
         def think():
             try:
@@ -462,6 +466,7 @@ class Page:
             put("end", None)
 
         async def talk():
+            nonlocal broken
             while (line := await lines.get()) is not None:
                 if cancel.is_set():
                     continue
@@ -469,11 +474,16 @@ class Page:
                     wav = await loop.run_in_executor(None, voice.speak, line)
                 except Exception as e:  # noqa: BLE001  the words are on the screen anyway
                     print(f"speaking: {type(e).__name__}: {e}", flush=True)
+                    if not broken:
+                        broken = True
+                        await self.send({"type": "quiet", "text": "Part of this answer could not be read aloud. The log has the details."})
                     continue
                 if wav and not cancel.is_set():
                     await self.send(wav)
 
         await self.send({"type": "you", "text": text})
+        if config.get()["speak"] and (why := voice.silent()):
+            await self.send({"type": "quiet", "text": why})
         await self.send({"type": "state", "state": "thinking"})
         thinker, talker = loop.run_in_executor(None, think), asyncio.create_task(talk())
         buf, error, changed = "", "", False
