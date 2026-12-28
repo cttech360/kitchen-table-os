@@ -60,7 +60,8 @@ around with a made-up person's notes, `stop` to stop. You need 4 GB of memory an
 
 Kitchen Table answers only on the computer it runs on. To reach it from your phone and other devices, use [Tailscale](docs/tailscale.md): a
 private network between your own devices, free for personal use. Nothing is opened to the internet, and the microphone and
-notifications work on your phone. The same goes for a [small cloud server](docs/cloud.md), if you have no computer that is always on.
+notifications work on your phone. Settings, **Phone and other devices** shows the one command it takes. If you prefer NetBird or have your own domain, see
+[docs/own-domain.md](docs/own-domain.md). The same goes for a [small cloud server](docs/cloud.md), if you have no computer that is always on.
 
 **Never put Kitchen Table on the public internet.** It has no password; being unreachable is what protects your notes.
 

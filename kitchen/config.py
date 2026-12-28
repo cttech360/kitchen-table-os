@@ -48,7 +48,7 @@ AIS = {
     "local": {"name": "On your computer", "who": "The local model", "needs": "the address of a local model", "model": "", "site": "", "key": r"[!-~]{1,400}", "env": ""},
 }
 DEFAULT = {"character": "norm", "name": "Norm", "voice": "am_michael", "look": "globe", "color": "gold", "speed": 1.05, "speak": True,
-           "address": "", "ai": "claude", "models": {}, "local_url": "", "timezone": "", "calendars": [], "weather_at": "", "weather_place": "", "voice_on": False}
+           "address": "", "ai": "claude", "models": {}, "local_url": "", "timezone": "", "calendars": [], "weather_at": "", "weather_place": "", "voice_on": False, "allowed": [], "hosts": []}
 _lock = threading.RLock()
 _now = {"at": None, "value": dict(DEFAULT)}
 
@@ -113,6 +113,14 @@ def _check(k, v):
         u = urllib.parse.urlsplit(v)
         if v and (u.scheme not in ("http", "https") or not u.hostname or u.username or u.query or len(v) > 300):
             raise ValueError("The address must look like http://host.docker.internal:11434/v1.")
+    elif k in ("allowed", "hosts"):
+        if not isinstance(v, list) or len(v) > 20:
+            raise ValueError("Use at most 20, separated by commas.")
+        v = list(dict.fromkeys(str(x).strip().lower() for x in v if str(x).strip()))
+        if k == "allowed" and any(not re.fullmatch(r"[^\s@,]{1,80}@[^\s@,]{1,120}", x) for x in v):
+            raise ValueError("Use the sign-in name that Tailscale shows for each person, for example you@example.com.")
+        if k == "hosts" and any(len(x) > 200 or not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", x) for x in v):
+            raise ValueError("Type only the name, for example table.example.com, without https:// and without a number at the end.")
     elif k == "weather_place":
         v = " ".join(str(v).split())[:40]
     else:

@@ -43,8 +43,9 @@ Tell them not to share passwords, account numbers or other people's private matt
    They set it up in the app: Settings, The AI behind it. **They paste any key there themselves. Never ask for it here, and never look for
    it in the data folder.** For a local model you may install and test it with them, following `docs/ai.md`. Everything else works without an AI.
 5. Voice is optional: Settings, Voice, Switch on. It downloads about 270 MB.
-6. Recommend Tailscale for using Kitchen Table on their phone, and go through `docs/tailscale.md` with them if they want it now. Never suggest
-   port forwarding, `tailscale funnel` or another way that puts Kitchen Table on the public internet: it has no password of its own.
+6. Recommend Tailscale for using Kitchen Table on their phone, and go through `docs/tailscale.md` with them if they want it now: run the command yourself, give them the
+   address, and check together that it opens on the phone. If they use NetBird or want their own domain, follow `docs/own-domain.md`. Never suggest
+   port forwarding, `tailscale funnel`, `netbird expose`, NetBird's public Reverse Proxy or another way that puts Kitchen Table on the public internet: it has no password of its own.
 7. For a server in the cloud, follow `docs/cloud.md`. If something fails, look at the log (see the first lines of `docs/troubleshooting.md`) and
    `docs/troubleshooting.md`.
 

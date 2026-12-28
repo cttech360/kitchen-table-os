@@ -2,7 +2,7 @@
 
 There is no password. Kitchen Table listens only on this computer, and Tailscale (see docs/tailscale.md) is what lets your other devices in.
 What is checked here: the address in the request must be this computer or a Tailscale name (so a website can not reach Kitchen Table through your
-browser), changes must come from Kitchen Table's own page, and KT_ALLOWED_USERS can limit which Tailscale users get in.
+browser) or one that the owner added, changes must come from Kitchen Table's own page, and the owner can limit which Tailscale users get in.
 """
 import asyncio
 import contextlib
@@ -28,20 +28,25 @@ CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline
 PAGES = set()                    # open web sockets
 
 
-def refused(headers, changing):
+def refused(headers, changing, settings=None):
     """Why this request may not come in, or None."""
+    settings = settings or config.get()
+    own, users = {h.lower() for h in settings["hosts"]}, USERS | set(settings["allowed"])
     host = headers.get("host", "").lower()
     name = re.sub(r":\d+$", "", host)
-    if name not in HOSTS and not name.endswith(".ts.net"):
-        return "Kitchen Table does not answer to this address. See docs/tailscale.md, or KT_HOSTS in .env."
+    if name not in HOSTS | own and not name.endswith(".ts.net"):
+        return "Kitchen Table does not answer to this address. If it is your own, add it on this computer: Settings, Phone and other devices."
     origin = headers.get("origin")
     if changing and origin and origin.split("://", 1)[-1].lower() != host:
         return "This request came from another website."
     if changing and headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
         return "This request came from another website."
-    # Tailscale adds these headers itself and removes any that a visitor sends
-    if USERS and (name.endswith(".ts.net") or "x-forwarded-for" in headers) and headers.get("tailscale-user-login", "").lower() not in USERS:
-        return "This Tailscale user is not on the list of Kitchen Table's owner."
+    if users and (name.endswith(".ts.net") or "x-forwarded-for" in headers):
+        # `tailscale serve` adds this header itself and removes one that a visitor sends. Behind another web server anybody could make it up
+        if not name.endswith(".ts.net"):
+            return "Kitchen Table only lets in certain Tailscale users, and can not tell who you are at this address. Use the address that ends in ts.net."
+        if headers.get("tailscale-user-login", "").lower() not in users:
+            return "This Tailscale user is not on the list of Kitchen Table's owner."
     return None
 
 
@@ -279,7 +284,14 @@ async def put_settings(request: Request):
     body = await request.json()
     if not isinstance(body, dict) or not body or not set(body) <= set(config.DEFAULT):
         raise ValueError("Unknown setting.")
+    if {"allowed", "hosts"} & set(body):
+        after = {**config.get(), **{k: config._check(k, body[k]) for k in ("allowed", "hosts") if k in body}}
+        if refused(request.headers, True, after):
+            raise ValueError("That would shut out the device you are using now. Include yourself, or do this on the computer that runs Kitchen Table.")
     config.save(body)
+    for p in [p for p in PAGES if refused(p.ws.headers, True)]:
+        with contextlib.suppress(Exception):
+            await p.ws.close(code=1008)
     voice.start()
     await everyone({"type": "style", **_style()})
     return await asyncio.get_running_loop().run_in_executor(None, _settings)

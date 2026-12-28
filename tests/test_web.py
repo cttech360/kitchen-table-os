@@ -32,6 +32,23 @@ def test_tailscale(web, monkeypatch):
     assert web.get("/api/home", headers={**ts, "tailscale-user-login": "Me@example.com"}).status_code == 200
 
 
+def test_who_gets_in_is_a_setting(web):
+    me, other = ({"host": "box.tail1234.ts.net", "x-forwarded-for": "100.64.0.1", "tailscale-user-login": f"{n}@example.com"} for n in ("me", "other"))
+    mine = {"host": "table.example.com", "x-forwarded-for": "100.64.0.1"}
+    assert web.get("/api/home", headers=mine).status_code == 403
+    put = lambda b, h=None: web.put("/api/settings", json=b, headers=h or {})  # noqa: E731
+    assert put({"hosts": ["Table.example.com"]}).json()["hosts"] == ["table.example.com"]
+    assert web.get("/api/home", headers=mine).status_code == 200 and web.get("/api/home", headers={"host": "table.example.com.evil.example"}).status_code == 403
+    assert put({"hosts": []}, mine).status_code == 400                                     # would shut out the one who asks
+    assert put({"allowed": ["other@example.com"]}, me).status_code == 400
+    assert put({"allowed": ["Me@example.com"]}, me).json()["allowed"] == ["me@example.com"]
+    assert web.get("/api/home", headers=me).status_code == 200 and web.get("/api/home", headers=other).status_code == 403
+    assert web.get("/api/home", headers={**mine, "tailscale-user-login": "me@example.com"}).status_code == 403    # that name can be made up here
+    assert web.get("/api/home").status_code == 200                                         # this computer itself
+    for bad in ({"hosts": ["https://table.example.com"]}, {"hosts": ["100.64.0.1"]}, {"hosts": ["localhost"]}, {"allowed": ["me"]}, {"allowed": "me@example.com"}):
+        assert put(bad).status_code == 400, bad
+
+
 def test_secrets_stay_here(web):
     key, link = "sk-ant-" + "x" * 40, "https://calendar.example/private-abc/basic.ics"
     assert web.post("/api/key", json={"ai": "claude", "text": "hello"}).status_code == 400 and web.post("/api/key", json={"ai": "claude", "text": key}).json() == {"ready": True}
