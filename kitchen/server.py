@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, ai, brain, calendars, chatgpt, config, push, reminders, search, todos, vault, voice, weather
+from . import __version__, ai, brain, calendars, chatgpt, config, localai, push, reminders, search, todos, vault, voice, weather
 
 STATIC = Path(__file__).parent / "static"
 HOSTS = {"localhost", "127.0.0.1", "[::1]"} | {h.strip().lower() for h in os.environ.get("KT_HOSTS", "").split(",") if h.strip()}
@@ -108,7 +108,8 @@ async def everyone(msg, but=None):
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True}
+    me = os.environ.get("KT_INSTANCE")           # so that desktop.py knows its own
+    return {"ok": True, "id": me} if me else {"ok": True}
 
 
 @app.get("/")
@@ -256,7 +257,13 @@ def save_note(b: Note):
 
 def _settings():
     return {**config.for_page(), "voices": voice.VOICES, "voice": config.get()["voice"], "voice_state": voice.state, "vault": vault.exists(), "notes": len(vault.notes()) if vault.exists() else 0,
-            "devices": push.count(), "version": __version__, "folder": os.environ.get("KT_VAULT_SHOWN") or str(vault.root())}
+            "devices": push.count(), "version": __version__, "folder": os.environ.get("KT_VAULT_SHOWN") or str(vault.root()), "autostart": _autostart()}
+
+
+def _autostart():
+    from . import desktop
+
+    return config.NATIVE and desktop.autostart()
 
 
 @app.get("/api/settings")
@@ -315,10 +322,47 @@ def chatgpt_back(request: Request):
     return RedirectResponse(chatgpt.finish(dict(request.query_params)), 303)
 
 
+class Folder(BaseModel):
+    folder: str = ""
+
+
 @app.post("/api/vault")
-def make_vault():
+def make_vault(b: Folder):
+    if b.folder and config.NATIVE:
+        if vault.exists():
+            raise ValueError("Your notes already have a folder.")
+        config.set_vault(b.folder)
     vault.create()
     return {"ok": True}
+
+
+@app.get("/api/local")
+def local():
+    return localai.look()
+
+
+@app.post("/api/local")
+def local_get():
+    return localai.get()
+
+
+class Program(BaseModel):
+    autostart: bool | None = None
+    stop: bool = False
+
+
+@app.post("/api/app")
+def program(b: Program):
+    if not config.NATIVE:
+        raise ValueError("Docker starts and stops Kitchen Table here.")
+    from . import desktop
+
+    if b.autostart is not None:
+        desktop.set_autostart(b.autostart)
+    if b.stop and desktop.server:
+        desktop.stopped()
+        desktop.server.should_exit = True
+    return {"autostart": desktop.autostart()}
 
 
 @app.get("/api/push")

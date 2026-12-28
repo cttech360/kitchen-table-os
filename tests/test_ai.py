@@ -10,7 +10,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from kitchen import ai, brain, chatgpt, config
+from kitchen import ai, brain, chatgpt, config, vault
 
 RSA = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
@@ -100,6 +100,24 @@ def test_local_model(service):
     assert out == "Done < 5." and [c["text"] for c in cards] == ["One"]
     m = service.got[-1][2]["messages"]
     assert m[-3]["tool_calls"][1]["function"]["arguments"] == "{}" and "Not done" in m[-1]["content"] and service.got[-1][2]["model"] == "qwen3:4b"
+
+
+def test_the_fetched_model_does_not_think_for_minutes(service):
+    config.save({"ai": "local", "local_url": service.url + "/v1", "models": {"local": "kitchen-table"}})
+    service.answers.append([chunk(content="Hi."), chunk("stop")])
+    assert ask()[0] == "Hi." and service.got[-1][2]["reasoning_effort"] == "none"
+
+
+def test_help_for_small_models(service):
+    """They get the passages that fit, and a reminder does not repeat unless the user said so."""
+    vault.write("knowledge/bikes.md", "# Bikes\n\nKeep batteries at half charge.\n")
+    config.save({"ai": "local", "local_url": service.url + "/v1", "models": {"local": "m"}})
+    f = [{"index": 0, "id": "a", "type": "function", "function": {"name": "add_reminder", "arguments": '{"text": "Batteries", "at": "2030-01-31T09:00", "repeat": "daily"}'}}]
+    for q, repeats in (("Remind me tomorrow at 9 about the batteries", False), ("Remind me every day at 9 about the batteries", True)):
+        service.answers += [[chunk(tool_calls=f), chunk("tool_calls")], [chunk(content="Ok."), chunk("stop")]]
+        assert bool(ask(q)[1][0]["repeat"]) == repeats
+    asked = service.got[0][2]["messages"][-1]["content"]
+    assert "half charge" in asked and "Thursday 2030-01-31" in asked
 
 
 def test_openai_key(service):

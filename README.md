@@ -11,36 +11,23 @@ files in one folder that is yours.
 
 You can use only the vault, or the vault and the app.
 
-## Start
+## Install it on your own computer
 
-**1. Get it**
+No Docker, no administrator, nothing to type except on a Mac or Linux. It takes a few minutes and about 500 MB.
 
-```
-git clone https://github.com/cttech360/kitchen-table-os.git
-cd kitchen-table-os
-```
+1. **Get this folder**: the green **Code** button, **Download ZIP**, and unpack it (on Windows: right-click, **Extract All**).
+2. **Windows**: double-click **Install Kitchen Table**. If Windows warns about an unknown publisher, choose **More info**, **Run anyway**.
+   **Mac (Apple chip) or Linux**: open a terminal in the folder and run `sh install.sh`.
+3. **Your browser opens** and asks for your name, where to keep your notes, and which AI to use. That's it.
 
-No git? Use the green **Code** button, **Download ZIP**, and unpack it.
+From then on, use the **Kitchen Table** icon. To update, download the folder again and repeat step 2. To remove it: Windows **Settings, Apps**, or
+`sh install.sh uninstall`. Your notes always stay.
 
-**2. Let your AI tool set it up with you.** Open the folder in Claude Code and type `/setup`. In Codex, Gemini CLI, Cursor or another AI tool that can
-work in a folder, say:
+**Prefer to be guided?** Open the folder in Claude Code and type `/setup`. In Codex, Gemini CLI, Cursor or another AI tool, say:
 
 > Read AGENTS.md and set up Kitchen Table with me.
 
-It checks what is missing, creates your notes folder, fills it in through a short conversation, starts the app and helps you choose an AI.
-
-**Or start it yourself:**
-
-| | Start it | Just look around first |
-|---|---|---|
-| **Windows** | Double-click `start.cmd` | `.\start.cmd demo` in a terminal |
-| **macOS, Linux** | `./start.sh` in a terminal | `./start.sh demo` |
-
-The script does the rest: it checks for [Docker](https://docs.docker.com/get-started/get-docker/) and tells you how to get it (on Windows it
-can install it for you), starts it, asks where to keep your notes, and opens the page at <http://localhost:7940>. The first time takes a few
-minutes. The look-around version uses a made-up person's notes and changes nothing.
-
-**3. Choose the AI for the assistant**, in Settings. Everything else works without one.
+**Which AI?** Everything else works without one, and you can switch in Settings.
 
 | | You need |
 |---|---|
@@ -48,12 +35,15 @@ minutes. The look-around version uses a made-up person's notes and changes nothi
 | **ChatGPT plan** | Only your ChatGPT account, if OpenAI allows it (preview) |
 | **OpenAI** | An OpenAI API key |
 | **Gemini** | A Gemini API key. Read about free use first |
-| **On your computer** (experimental) | Ollama or LM Studio, and a strong computer |
+| **On your computer** (experimental) | [Ollama](https://ollama.com/download) and at least 8 GB of memory. The page finds it and gets a model that fits |
 
-[docs/ai.md](docs/ai.md) compares cost and privacy and explains each one. Voice is a switch in Settings.
+[docs/ai.md](docs/ai.md) compares cost and privacy. Voice is a switch in Settings.
 
-What you need: Windows 10 or 11, macOS, or Linux, with 4 GB of memory or more and about 5 GB of free disk space. On Windows, Docker may ask
-for a restart, and it uses a part of Windows called WSL that it sets up itself.
+## Or with Docker
+
+Best for a server or a computer that is always on, and the way for Macs with an Intel chip. `start.cmd` (Windows) or `./start.sh` checks for
+[Docker](https://docs.docker.com/get-started/get-docker/), helps you get it, asks where to keep your notes and opens the page. Add `demo` to look
+around with a made-up person's notes, `stop` to stop. You need 4 GB of memory and 5 GB of disk space.
 
 ## On your phone, or on a server
 
@@ -74,11 +64,10 @@ notifications work on your phone. The same goes for a [small cloud server](docs/
 
 ## Looking after it
 
-- **Update**: `git pull` (or unpack a new ZIP over this folder), then start it again the same way. Your notes and settings stay.
-- **Stop**: `.\start.cmd stop` or `./start.sh stop`.
-- **Back up** the vault like any important folder. Settings, reminders and the voice are in a Docker volume called `kitchen-table-os_data`;
-  `docker compose down` keeps it, `docker compose down -v` deletes it.
-- **Start with the computer**: on Windows and macOS, switch on "Start Docker Desktop when you sign in". Kitchen Table then starts by itself.
+- **Back up** the notes folder like any important folder.
+- **With Docker**: update with `git pull` (or a new ZIP over this folder) and start it again. Settings and the voice are in a Docker volume called
+  `kitchen-table-os_data`; `docker compose down` keeps it, `docker compose down -v` deletes it.
+- **Shared computer?** Anybody who can sign in to this computer while Kitchen Table runs can open its page.
 - **Trouble**: see [docs/troubleshooting.md](docs/troubleshooting.md).
 
 Limits for now: speech is English only, weather is for the United States only, and it is made for one person.

@@ -5,6 +5,7 @@ invitation with hidden instructions in it can not send anything away.
 """
 import datetime as dt
 import json
+import re
 import threading
 import time
 
@@ -12,6 +13,7 @@ from . import ai, calendars, config, reminders, search, todos, vault, weather
 
 FILE = config.DATA / "talk.json"
 QUIET_H = 6                              # after this many quiet hours the next question starts a new conversation
+REPEATS = re.compile(r"\b(every|each|daily|weekly|monthly|yearly|weekdays?|repeat\w*|always)\b", re.I)
 STOPPED = " [stopped by the user here]"
 
 
@@ -62,7 +64,7 @@ TOOLS = [
     _tool("add_project", "Start a new project, for something that takes several steps.", ["title"], title={"type": "string"}, goal={"type": "string"}),
     _tool("add_reminder", "Notify the user at one moment, once or repeating. Work the time out from the current time. A day without a time: use 09:00 and say so.", ["text", "at"],
           text={"type": "string", "description": "What to do, as it should read on the phone"}, at={"type": "string", "description": "YYYY-MM-DDTHH:MM. For a repeating one: the first time"},
-          repeat={"type": "string", "enum": list(reminders.KINDS)}, days={"type": "array", "items": {"type": "string", "enum": list(reminders.DAYS)}, "description": "Only with weekly"}),
+          repeat={"type": "string", "enum": list(reminders.KINDS), "description": "Leave out unless they ask for a repeating one"}, days={"type": "array", "items": {"type": "string", "enum": list(reminders.DAYS)}, "description": "Only with weekly"}),
     _tool("change_reminder", "Move, reword, finish or cancel a reminder. skip leaves out only the next time of a repeating one; done ends it for good.", ["id"], id=_id,
           at={"type": "string", "description": "YYYY-MM-DDTHH:MM"}, text={"type": "string"}, done={"type": "boolean"}, skip={"type": "boolean"}),
     _tool("log", "Add one line to a day's worklog.", ["section", "text"], section={"type": "string", "enum": list(vault.SECTIONS)}, text={"type": "string"}, day={**_date, "description": "Default today"}),
@@ -143,10 +145,17 @@ def _now_facts():
     log = log[0] if log and log[0]["date"] == str(now.date()) else None
     return "\n".join([
         f"It is {config.day_name(now)} {now.year} ({now:%Y-%m-%d}), {config.clock(now)}.",
-        "Open to-dos, as id: words [project]:", *([f"{t['id']}: {t['text'][:200]} [{t['project']}]{' due ' + t['due'] if t['due'] else ''}{' (in progress)' if t['state'] == 'doing' else ''}" for t in todo[:80]] or ["(none)"]),
+        "Coming days: " + ", ".join(f"{d:%A} {d:%Y-%m-%d}" for d in (now.date() + dt.timedelta(days=n) for n in range(1, 8))) + ".",
+        "Open to-dos, as id: words [project]:", *([f"{t['id']}: {t['text'][:200]} [{t['project']}]{' due ' + t['due'] if t['due'] else ''}{' OVERDUE' if t['due'] and t['due'] < str(now.date()) else ''}{' (in progress)' if t['state'] == 'doing' else ''}" for t in todo[:80]] or ["(none)"]),
         "Reminders, as id: words, when:", *([f"{c['id']}: {c['text']}, {c['when']}{' (' + c['repeat'] + ')' if c['repeat'] else ''}{' (already sent, not done)' if c['state'] == 'sent' else ''}" for c in reminders.listed()[:40]] or ["(none)"]),
         "Projects: " + ("; ".join(f"{p['title']} ({p['status']})" for p in todos.projects()) or "(none)"),
         "Today's log: " + (json.dumps({k: log[k] for k in vault.SECTIONS if log[k]}, ensure_ascii=False)[:3000] if log else "(empty)")])
+
+
+def _likely_notes(question):
+    """For a small model on this computer, which often forgets to search: the passages that fit the question best."""
+    hits = search.find(question, 3)
+    return "\nPassages from the notes that may fit the question:\n" + "\n\n".join(f"{h['path']} ({h['head']}): {h['text'][:700]}" for h in hits) if hits else ""
 
 
 # ---------- the conversation: one, on every device
@@ -186,7 +195,7 @@ def respond(question, cancel, spoken=False, on_card=lambda c: None):
     talk = ai.conversation(rules=SYSTEM.format(name=s["name"], manner=config.CHARACTERS[s["character"]]["manner"], address=who),
                            about="What you know about them, from their notes:\n" + _about(),
                            history=[{"role": t["role"], "text": t["text"] or "..."} for t in turns()[-16:]],
-                           state=f"<current_state>\n{_now_facts()}\n</current_state>",
+                           state=f"<current_state>\n{_now_facts()}{_likely_notes(question) if s['ai'] == 'local' else ''}\n</current_state>",
                            question=question + ("\n\n(Spoken: the answer will be read aloud.)" if spoken else ""), tools=TOOLS)
     said = []
     try:
@@ -214,6 +223,8 @@ def respond(question, cancel, spoken=False, on_card=lambda c: None):
                     try:
                         if c.input is None:
                             raise ValueError("the arguments were not valid JSON.")
+                        if s["ai"] == "local" and c.name == "add_reminder" and not REPEATS.search(question):
+                            c.input.pop("repeat", None)      # small models like to make everything daily
                         out, card = run_tool(c.name, c.input)
                         results.append((c.id, out, False))
                         if card:

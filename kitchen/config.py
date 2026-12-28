@@ -10,7 +10,20 @@ from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KT_DATA", HERE / "data")).resolve()
-VAULT = Path(os.environ.get("KT_VAULT", HERE / "vault")).resolve()
+VAULT_FILE = DATA / "vault-folder"                 # where the notes are, if it was chosen on the first page
+NATIVE = bool(os.environ.get("KT_NATIVE"))         # installed as an ordinary program (desktop.py), not in Docker
+
+
+def _vault():
+    if os.environ.get("KT_VAULT"):
+        return Path(os.environ["KT_VAULT"]).resolve()
+    try:
+        return Path(VAULT_FILE.read_text(encoding="utf-8").strip()).resolve()
+    except OSError:
+        return (Path.home() / "Vault" if NATIVE else HERE / "vault").resolve()
+
+
+VAULT = _vault()
 TEMPLATE = HERE / "vault-template"
 FILE = DATA / "settings.json"
 
@@ -132,7 +145,29 @@ def for_page():
     n = len(s.pop("calendars"))
     return {**s, "calendars": n, "ready": ready(s["ai"]), "chatgpt": {"email": chatgpt.email(), "problem": chatgpt.problem},
             "ais": {k: {"name": a["name"], "ready": ready(k), "key": bool(key(k)), "from_env": bool(os.environ.get(a.get("env") or "-")), "model": s["models"].get(k) or a["model"]} for k, a in AIS.items()},
-            "characters": {k: {"name": c["name"], "about": c["about"]} for k, c in CHARACTERS.items()}, "looks": LOOKS, "colors": COLORS}
+            "characters": {k: {"name": c["name"], "about": c["about"]} for k, c in CHARACTERS.items()}, "looks": LOOKS, "colors": COLORS, "native": NATIVE}
+
+
+def set_vault(folder):
+    """Where the notes go. Only for an installation as a program; in Docker, .env decides."""
+    global VAULT
+    folder = str(folder).strip().strip('"')
+    if not NATIVE or not folder:
+        raise ValueError("Type the folder where your notes should be.")
+    p = Path(os.path.expanduser(folder))
+    p = (p if p.is_absolute() else Path.home() / p).resolve()
+    mine = (HERE.parent if (HERE.parent / "env").is_dir() else HERE).resolve()      # everything the installer made, or the source folder
+    if p == Path.home().resolve() or p.parent == p or p == mine or mine in p.parents or p in mine.parents:
+        raise ValueError("Choose a folder just for your notes, for example Vault in your home folder.")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        test = p / ".kitchen-table-test"
+        test.write_text("", encoding="utf-8")
+        test.unlink()
+    except OSError:
+        raise ValueError("I can not write in that folder. Choose another one.") from None
+    write_private(VAULT_FILE, str(p))
+    VAULT = p
 
 
 def key_file(ai):

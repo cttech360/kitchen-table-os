@@ -6,7 +6,7 @@ import re
 import time
 from collections import namedtuple
 
-from . import config
+from . import config, localai
 
 Call = namedtuple("Call", "id name input")          # input is None if the model wrote something unreadable
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -103,7 +103,8 @@ class Chat:
         self.tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}} for t in tools]
         self.messages = [{"role": "system", "content": rules + "\n\n" + about}, *({"role": t["role"], "content": t["text"]} for t in history),
                          {"role": "user", "content": state + "\n\n" + question}]
-        self.more = {"reasoning_effort": "low"} if ai == "gemini" else {}
+        # The model that Kitchen Table fetched (localai.py) would otherwise think for minutes before each answer
+        self.more = {"reasoning_effort": "low"} if ai == "gemini" else {"reasoning_effort": "none"} if ai == "local" and model.split(":")[0] == localai.OURS else {}
 
     def say(self):
         said, calls, why = "", {}, None

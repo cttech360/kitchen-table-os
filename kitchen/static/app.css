@@ -118,3 +118,17 @@ aside header{display:flex;align-items:center;gap:8px;padding:14px 16px 0}
   #toast{bottom:90px;width:max-content}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* the first visit */
+.welcome #nav,.welcome #talk{display:none}
+.welcome{display:block}
+.welcome #page{max-width:none;margin:0;height:100dvh;overflow:auto}
+.first{max-width:680px;margin:6vh auto;display:grid;gap:10px}
+.first.card{padding:30px}
+.first h1{margin:0}
+.first>label{margin-top:14px;font-weight:600}
+.first input[type=text]{width:100%}
+.first .check{display:flex;gap:10px;align-items:center;font-weight:400}
+.first .check input{width:20px;height:20px;accent-color:var(--acc)}
+.first .err:empty{display:none}
+.gone{padding:20vh 24px;text-align:center;grid-column:1/-1}

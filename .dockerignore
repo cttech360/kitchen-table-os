@@ -8,3 +8,5 @@ docs
 tests
 *.zip
 start.*
+install.sh
+*.cmd

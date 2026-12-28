@@ -32,20 +32,20 @@ remove the `TODO:` lines you replaced. Show them the result and ask what to corr
 Tell them not to share passwords, account numbers or other people's private matters; leave those out if they do.
 
 ## 4. The app, if they want it
-1. Kitchen Table runs in Docker. Explain that in one sentence, then run `start.cmd check` (Windows) or `./start.sh check`. It says exactly
-   what is missing. They install Docker themselves; on Windows it may ask for a restart. Repeat the check until it passes.
-2. Copy `.env.example` to `.env` and set `VAULT_DIR` to the vault, with forward slashes on Windows (`C:/Users/sam/Vault`).
-   On Linux, also set `PUID` and `PGID` to what `id -u` and `id -g` show. Never change the `127.0.0.1` in `compose.yaml`.
-3. Run `start.cmd` or `./start.sh`. The first time takes a few minutes. It opens http://localhost:7940.
+1. On their own computer, install it as an ordinary program: on Windows run `cmd /c "Install Kitchen Table.cmd"`, on a Mac with an Apple chip or on
+   Linux `sh install.sh`. It needs no administrator and no Docker, takes a few minutes, and opens a page in the browser.
+2. On that page they fill in their name and the vault folder you made in step 2. Give them the exact path to paste.
+3. Use Docker only for a server or an Intel Mac: run `./start.sh check` (Windows: `start.cmd check`), which says what is missing, then
+   `./start.sh`. Never change the `127.0.0.1` in `compose.yaml`.
 4. The assistant needs an AI service. Read `docs/ai.md`, ask what they already have or pay for, and suggest one: Claude with an API key as the
    default; their ChatGPT plan if they have one and do not want a key; an OpenAI or Gemini key; or a local model if they want nothing to
    leave a strong computer. Say what it costs and where their questions go. For Gemini, always mention what free use means for private notes.
    They set it up in the app: Settings, The AI behind it. **They paste any key there themselves. Never ask for it here, and never look for
-   it in the data volume.** For a local model you may install and test it with them, following `docs/ai.md`. Everything else works without an AI.
+   it in the data folder.** For a local model you may install and test it with them, following `docs/ai.md`. Everything else works without an AI.
 5. Voice is optional: Settings, Voice, Switch on. It downloads about 270 MB.
 6. Recommend Tailscale for using Kitchen Table on their phone, and go through `docs/tailscale.md` with them if they want it now. Never suggest
    port forwarding, `tailscale funnel` or another way that puts Kitchen Table on the public internet: it has no password of its own.
-7. For a server in the cloud, follow `docs/cloud.md`. If something fails, look at `docker compose logs --tail 50` and
+7. For a server in the cloud, follow `docs/cloud.md`. If something fails, look at the log (see the first lines of `docs/troubleshooting.md`) and
    `docs/troubleshooting.md`.
 
 ## 5. Finish

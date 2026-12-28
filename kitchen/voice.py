@@ -3,6 +3,7 @@ import hashlib
 import io
 import re
 import shutil
+import sys
 import threading
 import urllib.request
 import wave
@@ -58,8 +59,10 @@ def _load():
         _m.update(mouth=Kokoro(str(files[0]), str(files[1])), ears=WhisperModel(str(ears), device="cpu", compute_type="int8"))
         speak("Ready.")
         state.update(state="ready", detail="Voice is on.")
-    except ImportError:
-        state.update(state="failed", detail="The voice parts are not installed.")
+    except ImportError as e:
+        print(f"voice: {e}", flush=True)
+        state.update(state="failed", detail="Windows misses a small part of its own. Install it from https://aka.ms/vc14/vc_redist.x64.exe, then try again."
+                     if sys.platform == "win32" and "DLL" in str(e) else "The voice parts are not installed.")
     except Exception as e:  # noqa: BLE001
         print(f"voice: {type(e).__name__}: {e}", flush=True)
         state.update(state="failed", detail=f"Voice could not start: {str(e)[:150]}")

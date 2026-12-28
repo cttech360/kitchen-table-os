@@ -1,9 +1,15 @@
 # When something does not work
 
-Start with the log: `docker compose logs --tail 50`.
+Start with the log:
+
+- Windows: `%LOCALAPPDATA%\KitchenTable\data\log.txt` (paste that into the address bar of a folder window)
+- Mac: `~/Library/Application Support/KitchenTable/data/log.txt`. Linux: `~/.local/share/kitchen-table/data/log.txt`
+- With Docker: `docker compose logs --tail 50`
 
 | What you see | What to do |
 |---|---|
+| The installer stopped halfway | Run it again. It goes on where it can and never touches your notes. |
+| Windows warns about an unknown publisher | The file has no paid certificate. **More info**, then **Run anyway**. |
 | Anything about Docker | Run `.\start.cmd check` or `./start.sh check`: it finds the usual causes and says what to do. |
 | "`docker` is not recognized" right after installing it | Close all terminal windows, also VS Code, and open a new one. |
 | "failed to connect to the docker API" or "Is the docker daemon running?" | Open Docker Desktop, accept its terms and wait for "Engine running". On Linux: `sudo systemctl enable --now docker`. |
