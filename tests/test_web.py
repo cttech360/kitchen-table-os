@@ -74,3 +74,21 @@ def test_sentences_and_speech():
     vault.write("knowledge/assistant/pronunciation.md", "- Siobhan: shi-vawn\n")
     assert voice.speakable("**Two to-dos** for Siobhan: 50% [here](x.md)") == "Two too-dooz for shi-vawn: 50 percent here"
     assert voice.speakable("One to-do to do") == "One too-doo to do"
+
+
+def test_every_package_it_uses_is_in_pyproject():
+    """The test tools bring packages of their own, which can hide one that is missing in the container."""
+    import ast
+    import re
+    import sys
+    import tomllib
+
+    p = tomllib.loads((config.HERE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    named = {re.match(r"[\w-]+", d)[0].lower() for d in p["dependencies"] + p["optional-dependencies"]["voice"]}
+    used = set()
+    for f in (config.HERE / "kitchen").glob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            used |= {a.name.split(".")[0] for a in n.names} if isinstance(n, ast.Import) else {n.module.split(".")[0]} if isinstance(n, ast.ImportFrom) and not n.level else set()
+    same = {"jwt": "pyjwt", "py_vapid": "pywebpush", "cryptography": "pyjwt", "starlette": "fastapi", "pydantic": "fastapi", "anyio": "fastapi"}
+    missing = {same.get(u, u.replace("_", "-")) for u in used if u not in sys.stdlib_module_names} - named
+    assert not missing

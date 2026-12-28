@@ -7,6 +7,7 @@ license = "MIT"
 dependencies = [
     "anthropic>=1",
     "openai>=3,<4",
+    "httpx2>=2.12,<3",
     "pyjwt[crypto]>=2.9,<3",
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",

@@ -127,6 +127,7 @@ def test_model_lists(service):
     ("openai", 401, {"error": {"message": "bad key", "code": "invalid_api_key"}}, "key was refused"),
     ("openai", 429, {"error": {"message": "x", "code": "insufficient_quota"}}, "run out of credit"),
     ("gemini", 400, {"error": {"message": "API key not valid. Please pass a valid API key."}}, "Google API key was refused"),
+    ("gemini", 400, {"error": {"message": "Please pass a valid API key"}}, "Google API key was refused"),
     ("gemini", 404, {"error": {"message": "no such model"}}, "Pick another one"),
     ("local", 400, {"error": {"message": "gemma does not support tools"}}, "can not use tools"),
 ])

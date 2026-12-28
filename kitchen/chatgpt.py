@@ -49,9 +49,9 @@ def email():
 
 
 def _post(url, form):
-    import httpx
+    import httpx2
 
-    return httpx.post(url, data=form, timeout=30)
+    return httpx2.post(url, data=form, timeout=30)
 
 
 def _verified(id_token, client_id, nonce):
@@ -139,7 +139,7 @@ def _tokens(t):
 
 def token():
     """An access token that still works, renewed if needed. One at a time, because each renewal replaces the previous one."""
-    import httpx
+    import httpx2
 
     with _lock:
         d = _read()
@@ -150,7 +150,7 @@ def token():
         try:
             r = _post(TOKEN, {"grant_type": "refresh_token", "client_id": d["client_id"], "refresh_token": d["refresh_token"], "resource": RESOURCE})
             t = r.json()
-        except (httpx.HTTPError, ValueError) as e:
+        except (httpx2.HTTPError, ValueError) as e:
             raise Problem("I can't reach OpenAI. Check the internet connection.") from e
         if r.status_code == 200 and t.get("access_token"):
             _write({**d, **_tokens({"refresh_token": d["refresh_token"], **t}), "id_token": t.get("id_token") or d.get("id_token", "")})
@@ -171,7 +171,7 @@ def _forget(d):
 
 def sign_out():
     """True if OpenAI confirmed it."""
-    import httpx
+    import httpx2
 
     with _lock:
         d, ok = _read(), False
@@ -179,7 +179,7 @@ def sign_out():
             for _ in range(2):
                 try:
                     ok = _post(REVOKE, {"token": d["refresh_token"], "token_type_hint": "refresh_token", "client_id": d["client_id"]}).status_code == 200
-                except httpx.HTTPError:
+                except httpx2.HTTPError:
                     continue
                 if ok:
                     break

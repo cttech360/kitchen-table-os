@@ -243,12 +243,12 @@ class explained:
         if kind is None or not issubclass(kind, Exception) or issubclass(kind, Problem):
             return False
         import anthropic
-        import httpx
+        import httpx2
         import openai
 
         ai, who = self.ai, config.AIS[self.ai]["who"]
         sdk = anthropic if ai == "claude" else openai
-        if isinstance(e, (sdk.APIConnectionError, httpx.HTTPError)):
+        if isinstance(e, (sdk.APIConnectionError, httpx2.HTTPError)):
             if ai == "local":
                 raise Problem(f"I can't reach the model at {config.get()['local_url']}. Is the program running? docs/ai.md has the usual causes.") from e
             raise Problem(f"I can't reach {who}. Check the internet connection.") from e
@@ -256,12 +256,13 @@ class explained:
             return False
         status, code = getattr(e, "status_code", None), str(getattr(e, "code", "") or "")
         words = str(e).lower()
-        print(f"{ai}: {status} {code} {type(e).__name__}: {str(e)[:300]}", flush=True)
+        bad_key = status == 401 or any(w in words for w in ("api key not valid", "valid api key", "api_key_invalid"))
+        print(f"{ai}: {status} the key was refused" if bad_key else f"{ai}: {status} {code} {type(e).__name__}: {str(e)[:300]}", flush=True)
         if code.startswith(("subscription_sharing", "chatpass")) or ai == "chatgpt":
             raise _openai_problem(code, ai, status) from e
         if "credit" in words or code == "insufficient_quota":
             raise Problem(f"The {who} account has run out of credit. You can add some at {config.AIS[ai]['site']}.") from e
-        if status == 401 or "api key not valid" in words or "api_key_invalid" in words:
+        if bad_key:
             raise Problem(f"The {who} API key was refused. Check it in Settings.") from e
         if ai == "local" and "support tools" in words:
             raise Problem("This model can not use tools, so it can not read your notes. Pick another one in Settings; docs/ai.md has suggestions.") from e

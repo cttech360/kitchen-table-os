@@ -18,7 +18,7 @@ repository. Checked in December 2026.
 |---|---|
 | anthropic, openai, tzdata | Apache 2.0 |
 | pyjwt, fastapi, faster-whisper, ctranslate2, onnxruntime, kokoro-onnx | MIT |
-| uvicorn, websockets, numpy, icalendar | BSD |
+| httpx2, uvicorn, websockets, numpy, icalendar | BSD |
 | recurring-ical-events | LGPL 3 or later |
 | pywebpush, py-vapid | MPL 2.0 |
 | **phonemizer and eSpeak NG** (pronunciation, used by Kokoro) | **GPL 3 or later** |
