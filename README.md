@@ -13,7 +13,23 @@ You can use only the vault, or the vault and the app.
 
 ## Start
 
-First get this folder: the green **Code** button, **Download ZIP**, and unpack it. Or `git clone` it, if you use git.
+**1. Get it**
+
+```
+git clone https://github.com/cttech360/kitchen-table-os.git
+cd kitchen-table-os
+```
+
+No git? Use the green **Code** button, **Download ZIP**, and unpack it.
+
+**2. Let your AI tool set it up with you.** Open the folder in Claude Code and type `/setup`. In Codex, Gemini CLI, Cursor or another AI tool that can
+work in a folder, say:
+
+> Read AGENTS.md and set up Kitchen Table with me.
+
+It checks what is missing, creates your notes folder, fills it in through a short conversation, starts the app and helps you choose an AI.
+
+**Or start it yourself:**
 
 | | Start it | Just look around first |
 |---|---|---|
@@ -24,10 +40,17 @@ The script does the rest: it checks for [Docker](https://docs.docker.com/get-sta
 can install it for you), starts it, asks where to keep your notes, and opens the page at <http://localhost:7940>. The first time takes a few
 minutes. The look-around version uses a made-up person's notes and changes nothing.
 
-Then, in Settings, add an [Anthropic API key](https://platform.claude.com/) for the assistant and switch on voice if you like. Everything
-except the assistant works without a key.
+**3. Choose the AI for the assistant**, in Settings. Everything else works without one.
 
-**Prefer to be guided?** Open this folder in Claude Code and type `/setup`. It helps you install everything and fills in your notes with you.
+| | You need |
+|---|---|
+| **Claude** (recommended) | An Anthropic API key |
+| **ChatGPT plan** | Only your ChatGPT account, if OpenAI allows it (preview) |
+| **OpenAI** | An OpenAI API key |
+| **Gemini** | A Gemini API key. Read about free use first |
+| **On your computer** (experimental) | Ollama or LM Studio, and a strong computer |
+
+[docs/ai.md](docs/ai.md) compares cost and privacy and explains each one. Voice is a switch in Settings.
 
 What you need: Windows 10 or 11, macOS, or Linux, with 4 GB of memory or more and about 5 GB of free disk space. On Windows, Docker may ask
 for a restart, and it uses a part of Windows called WSL that it sets up itself.
@@ -42,9 +65,9 @@ notifications work on your phone. The same goes for a [small cloud server](docs/
 
 ## What it costs, and what leaves your computer
 
-- Kitchen Table is free. The assistant uses Claude, billed by Anthropic to your own API key. Set a spending limit there. Settings has a cheaper model.
+- Kitchen Table is free. The AI service you choose bills you itself, or counts it toward your ChatGPT plan. With an API key, set a spending limit.
 - Goes out when you ask something: your question, what `context/` says about you, open to-dos and reminders, and the notes the
-  assistant looks up for the answer. They go to Anthropic.
+  assistant looks up for the answer. They go to the service you chose, or nowhere with a model on your own computer.
 - Goes out only if you switch it on: the text of a notification, encrypted, through the notification service of your browser; a rough
   location to the US National Weather Service; a request to your calendar provider.
 - Speech is recognized and spoken on your own computer. There is no tracking.

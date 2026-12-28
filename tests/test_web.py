@@ -34,19 +34,20 @@ def test_tailscale(web, monkeypatch):
 
 def test_secrets_stay_here(web):
     key, link = "sk-ant-" + "x" * 40, "https://calendar.example/private-abc/basic.ics"
-    assert web.post("/api/key", json={"text": "hello"}).status_code == 400 and web.post("/api/key", json={"text": key}).json() == {"key": True}
-    assert config.api_key() == key
+    assert web.post("/api/key", json={"ai": "claude", "text": "hello"}).status_code == 400 and web.post("/api/key", json={"ai": "claude", "text": key}).json() == {"ready": True}
+    assert config.key("claude") == key and web.post("/api/key", json={"ai": "openai", "text": key}).status_code == 400
+    assert web.post("/api/key", json={"ai": "../x", "text": key}).status_code == 400
     web.put("/api/settings", json={"calendars": [link.replace("https", "webcal")]})
     s = web.get("/api/settings").text
     assert key not in s and "private-abc" not in s and config.get()["calendars"] == [link]
-    assert vault.root() not in config.KEY_FILE.parents
+    assert vault.root() not in config.key_file("claude").parents
 
 
 def test_settings(web):
     s = web.put("/api/settings", json={"character": "sterling"}).json()
     assert (s["name"], s["voice"], s["look"]) == ("Sterling", "sterling", "rings")
     assert web.put("/api/settings", json={"weather_at": "38.89511, -77.03637", "timezone": "America/New_York"}).json()["weather_at"] == "38.90,-77.04"
-    for bad in ({"name": "<b>"}, {"model": "x"}, {"timezone": "Mars/Base"}, {"calendars": ["file:///etc/passwd"]}, {"other": 1}, {"speed": "fast"}):
+    for bad in ({"name": "<b>"}, {"ai": "x"}, {"models": {"claude": "x"}}, {"models": {"x": "y"}}, {"local_url": "file:///etc"}, {"local_url": "http://a@b/v1"}, {"timezone": "Mars/Base"}, {"calendars": ["file:///etc/passwd"]}, {"other": 1}, {"speed": "fast"}):
         assert web.put("/api/settings", json=bad).status_code == 400, bad
     assert web.get("/manifest.webmanifest").json()["name"] == "Sterling"
 

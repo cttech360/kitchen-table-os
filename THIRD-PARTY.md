@@ -16,8 +16,8 @@ repository. Checked in December 2026.
 
 | Package | License |
 |---|---|
-| anthropic, tzdata | Apache 2.0 |
-| fastapi, faster-whisper, ctranslate2, onnxruntime, kokoro-onnx | MIT |
+| anthropic, openai, tzdata | Apache 2.0 |
+| pyjwt, fastapi, faster-whisper, ctranslate2, onnxruntime, kokoro-onnx | MIT |
 | uvicorn, websockets, numpy, icalendar | BSD |
 | recurring-ical-events | LGPL 3 or later |
 | pywebpush, py-vapid | MPL 2.0 |

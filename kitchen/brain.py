@@ -1,4 +1,4 @@
-"""The assistant: Claude with tools for the notes, to-dos, reminders, calendar and weather.
+"""The assistant: an AI model (see ai.py) with tools for the notes, to-dos, reminders, calendar and weather.
 
 The tools can only add or change things that have an Undo. None of them can reach the internet or run programs, so a note or an
 invitation with hidden instructions in it can not send anything away.
@@ -8,15 +8,11 @@ import json
 import threading
 import time
 
-from . import calendars, config, reminders, search, todos, vault, weather
+from . import ai, calendars, config, reminders, search, todos, vault, weather
 
 FILE = config.DATA / "talk.json"
 QUIET_H = 6                              # after this many quiet hours the next question starts a new conversation
 STOPPED = " [stopped by the user here]"
-
-
-class BrainError(Exception):
-    """Something to tell the user in plain words."""
 
 
 SYSTEM = """You are {name}, a private assistant for one person, working from their own notes, to-dos, reminders and calendar.
@@ -183,82 +179,56 @@ def forget():
         config.write_private(FILE, json.dumps(_talk))
 
 
-_client = {"key": None, "it": None}
-
-
-def client():
-    import anthropic
-
-    key = config.api_key()
-    if not key:
-        raise BrainError("I need an Anthropic API key before I can answer. You can add one in Settings. Everything else works without it.")
-    if _client["key"] != key:
-        _client.update(key=key, it=anthropic.Anthropic(api_key=key, max_retries=2, timeout=120))
-    return _client["it"]
-
-
 def respond(question, cancel, spoken=False, on_card=lambda c: None):
     """Yields the answer in pieces, runs the tools it asks for, and keeps the exchange. `cancel` is a threading.Event."""
-    import anthropic
-
-    s, c = config.get(), client()
+    s = config.get()
     who = f"Call the user {s['address']}, now and then, not in every answer." if s["address"] else "You do not know what to call the user yet. Do not guess."
-    system = [{"type": "text", "text": SYSTEM.format(name=s["name"], manner=config.CHARACTERS[s["character"]]["manner"], address=who)},
-              {"type": "text", "text": "What you know about them, from their notes:\n" + _about(), "cache_control": {"type": "ephemeral"}}]
-    messages = [{"role": t["role"], "content": t["text"] or "..."} for t in turns()[-16:]]
-    messages.append({"role": "user", "content": [
-        {"type": "text", "text": f"<current_state>\n{_now_facts()}\n</current_state>"},
-        {"type": "text", "text": question + ("\n\n(Spoken: the answer will be read aloud.)" if spoken else "")}]})
+    talk = ai.conversation(rules=SYSTEM.format(name=s["name"], manner=config.CHARACTERS[s["character"]]["manner"], address=who),
+                           about="What you know about them, from their notes:\n" + _about(),
+                           history=[{"role": t["role"], "text": t["text"] or "..."} for t in turns()[-16:]],
+                           state=f"<current_state>\n{_now_facts()}\n</current_state>",
+                           question=question + ("\n\n(Spoken: the answer will be read aloud.)" if spoken else ""), tools=TOOLS)
     said = []
     try:
-        for _ in range(8):
-            with c.messages.stream(model=s["model"], max_tokens=6000, system=system, tools=TOOLS, messages=messages, output_config={"effort": "low"}) as stream:
-                for piece in stream.text_stream:
+        with ai.explained(s["ai"]):
+            for _ in range(8):
+                step = talk.say()
+                while True:
+                    try:
+                        piece = next(step)
+                    except StopIteration as e:
+                        calls = e.value
+                        break
+                    if cancel.is_set():
+                        step.close()
+                        return
+                    if piece:
+                        said.append(piece)
+                        yield piece
+                if not calls:
+                    break
+                results = []
+                for c in calls:
                     if cancel.is_set():
                         return
-                    said.append(piece)
-                    yield piece
-                final = stream.get_final_message()
-            if final.stop_reason == "refusal":
-                raise BrainError("I can't help with that one.")
-            if final.stop_reason != "tool_use":
-                break
-            messages.append({"role": "assistant", "content": final.content})
-            results = []
-            for b in final.content:
-                if b.type != "tool_use":
-                    continue
-                if cancel.is_set():
-                    return
-                try:
-                    out, card = run_tool(b.name, b.input if isinstance(b.input, dict) else {})
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": out})
-                    if card:
-                        on_card(card)
-                except KeyError as e:
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"Missing: {e}", "is_error": True})
-                except (ValueError, TypeError, OSError) as e:
-                    results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"Not done: {e}", "is_error": True})
-            messages.append({"role": "user", "content": results})
-            if said and not said[-1].endswith((" ", "\n")):
-                said.append("\n")
-                yield "\n"
-        else:
-            said.append("I stopped there: that took more steps than I allow myself. Ask me to go on if you like.")
-            yield said[-1]
-    except anthropic.AuthenticationError as e:
-        raise BrainError("The Anthropic API key was refused. Check it in Settings.") from e
-    except anthropic.PermissionDeniedError as e:
-        raise BrainError("This API key may not use the chosen model. Pick another one in Settings.") from e
-    except anthropic.RateLimitError as e:
-        raise BrainError("I have reached the limit of the API key for now. Try again in a minute.") from e
-    except anthropic.APIConnectionError as e:
-        raise BrainError("I can't reach Anthropic. Check the internet connection.") from e
-    except anthropic.APIStatusError as e:
-        if "credit" in str(e).lower():
-            raise BrainError("The Anthropic account has run out of credit. You can add some at platform.claude.com.") from e
-        print(f"claude: {e.status_code} {type(e).__name__}: {str(e)[:300]}", flush=True)
-        raise BrainError(f"Anthropic returned an error ({e.status_code}). Try again in a moment.") from e
+                    try:
+                        if c.input is None:
+                            raise ValueError("the arguments were not valid JSON.")
+                        out, card = run_tool(c.name, c.input)
+                        results.append((c.id, out, False))
+                        if card:
+                            on_card(card)
+                    except KeyError as e:
+                        results.append((c.id, f"Missing: {e}", True))
+                    except (ValueError, TypeError, AttributeError, OSError) as e:
+                        results.append((c.id, f"Not done: {e}", True))
+                talk.give(results)
+                if said and not said[-1].endswith((" ", "\n")):
+                    said.append("\n")
+                    yield "\n"
+            else:
+                said.append("I stopped there: that took more steps than I allow myself. Ask me to go on if you like.")
+                yield said[-1]
     finally:
         answer = "".join(said).strip()
         if answer or cancel.is_set():

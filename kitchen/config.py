@@ -1,4 +1,4 @@
-"""Settings, kept in the data folder (never in the notes). The API key has its own file and is never sent to the browser."""
+"""Settings, kept in the data folder (never in the notes). API keys have their own files and are never sent to the browser."""
 import datetime as dt
 import json
 import os
@@ -13,7 +13,6 @@ DATA = Path(os.environ.get("KT_DATA", HERE / "data")).resolve()
 VAULT = Path(os.environ.get("KT_VAULT", HERE / "vault")).resolve()
 TEMPLATE = HERE / "vault-template"
 FILE = DATA / "settings.json"
-KEY_FILE = DATA / "anthropic-key"
 
 CHARACTERS = {
     "norm": {"name": "Norm", "voice": "am_michael", "look": "globe", "color": "gold",
@@ -26,10 +25,17 @@ CHARACTERS = {
 }
 LOOKS = ("rings", "liquid", "waves", "globe", "bars", "face")          # drawn in static/hud.js
 COLORS = ("cyan", "emerald", "gold", "coral", "violet", "white")
-MODELS = {"claude-opus-5-6": "Opus 5.6: most capable", "claude-sonnet-5-6": "Sonnet 5.6: quick and capable, costs less",
-          "claude-haiku-5-5": "Haiku 5.5: fastest, costs least"}
+# What can power the assistant. `model` is used until another one is chosen; an empty one means the first that the service lists.
+AIS = {
+    "claude": {"name": "Claude", "who": "Anthropic", "needs": "an Anthropic API key", "model": "claude-opus-5-6", "site": "platform.claude.com", "key": r"sk-ant-[\w-]{20,300}", "env": "ANTHROPIC_API_KEY",
+               "models": {"claude-opus-5-6": "Opus 5.6: most capable", "claude-sonnet-5-6": "Sonnet 5.6: quick and capable, costs less", "claude-haiku-5-5": "Haiku 5.5: fastest, costs least"}},
+    "chatgpt": {"name": "ChatGPT plan", "who": "OpenAI", "needs": "you to sign in with ChatGPT", "model": "", "site": "chatgpt.com"},
+    "openai": {"name": "OpenAI", "who": "OpenAI", "needs": "an OpenAI API key", "model": "gpt-6.2-sol", "site": "platform.openai.com", "key": r"sk-(?!ant-)[\w-]{20,400}", "env": "OPENAI_API_KEY"},
+    "gemini": {"name": "Gemini", "who": "Google", "needs": "a Gemini API key", "model": "gemini-flash-latest", "site": "aistudio.google.com", "key": r"[\w.-]{30,300}", "env": "GEMINI_API_KEY"},
+    "local": {"name": "On your computer", "who": "The local model", "needs": "the address of a local model", "model": "", "site": "", "key": r"[!-~]{1,400}", "env": ""},
+}
 DEFAULT = {"character": "norm", "name": "Norm", "voice": "am_michael", "look": "globe", "color": "gold", "speed": 1.05, "speak": True,
-           "address": "", "model": "claude-opus-5-6", "timezone": "", "calendars": [], "weather_at": "", "weather_place": "", "voice_on": False}
+           "address": "", "ai": "claude", "models": {}, "local_url": "", "timezone": "", "calendars": [], "weather_at": "", "weather_place": "", "voice_on": False}
 _lock = threading.RLock()
 _now = {"at": None, "value": dict(DEFAULT)}
 
@@ -85,10 +91,19 @@ def _check(k, v):
             if not re.fullmatch(r"-?\d{1,2}(\.\d+)?,-?\d{1,3}(\.\d+)?", v):
                 raise ValueError("The location must look like 38.90,-77.04.")
             v = ",".join(f"{float(x):.2f}" for x in v.split(","))      # about a kilometre: precise enough for weather
+    elif k == "models":                                   # only the ones that change: {"gemini": "gemini-..."}
+        if not isinstance(v, dict) or any(a not in AIS or not re.fullmatch(r"[\w.:/@+-]{0,150}", str(m)) or m and AIS[a].get("models") and m not in AIS[a]["models"] for a, m in v.items()):
+            raise ValueError("Unknown choice for the model.")
+        v = {**get()["models"], **v}
+    elif k == "local_url":
+        v = str(v).strip().rstrip("/")
+        u = urllib.parse.urlsplit(v)
+        if v and (u.scheme not in ("http", "https") or not u.hostname or u.username or u.query or len(v) > 300):
+            raise ValueError("The address must look like http://host.docker.internal:11434/v1.")
     elif k == "weather_place":
         v = " ".join(str(v).split())[:40]
     else:
-        allowed = {"character": CHARACTERS, "look": LOOKS, "color": COLORS, "model": MODELS}.get(k)
+        allowed = {"character": CHARACTERS, "look": LOOKS, "color": COLORS, "ai": AIS}.get(k)
         if k == "voice":
             from . import voice
 
@@ -111,29 +126,48 @@ def save(changes):
 
 def for_page():
     """What the browser may see: no key, and calendar links only as a count, because they work like a password."""
+    from . import chatgpt
+
     s = get()
     n = len(s.pop("calendars"))
-    return {**s, "calendars": n, "key": bool(api_key()), "key_from_env": bool(os.environ.get("ANTHROPIC_API_KEY")),
-            "characters": {k: {"name": c["name"], "about": c["about"]} for k, c in CHARACTERS.items()}, "looks": LOOKS, "colors": COLORS, "models": MODELS}
+    return {**s, "calendars": n, "ready": ready(s["ai"]), "chatgpt": {"email": chatgpt.email(), "problem": chatgpt.problem},
+            "ais": {k: {"name": a["name"], "ready": ready(k), "key": bool(key(k)), "from_env": bool(os.environ.get(a.get("env") or "-")), "model": s["models"].get(k) or a["model"]} for k, a in AIS.items()},
+            "characters": {k: {"name": c["name"], "about": c["about"]} for k, c in CHARACTERS.items()}, "looks": LOOKS, "colors": COLORS}
 
 
-def api_key():
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return os.environ["ANTHROPIC_API_KEY"].strip()
+def key_file(ai):
+    return DATA / ("anthropic-key" if ai == "claude" else f"{ai}-key")
+
+
+def key(ai):
+    a = AIS[ai]
+    if a.get("env") and os.environ.get(a["env"]):
+        return os.environ[a["env"]].strip()
     try:
-        return KEY_FILE.read_text(encoding="utf-8").strip()
+        return key_file(ai).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
 
-def save_key(key):
-    key = str(key).strip()
-    if not key:
-        KEY_FILE.unlink(missing_ok=True)
+def ready(ai):
+    """Can this one answer, as far as we know without asking it?"""
+    if ai == "chatgpt":
+        from . import chatgpt
+
+        return chatgpt.signed_in()
+    return bool(get()["local_url"] if ai == "local" else key(ai))
+
+
+def save_key(ai, text):
+    if "key" not in AIS.get(ai, {}):
+        raise ValueError("Unknown service.")
+    text = str(text).strip()
+    if not text:
+        key_file(ai).unlink(missing_ok=True)
         return
-    if not re.fullmatch(r"sk-ant-[\w-]{20,300}", key):
-        raise ValueError("That does not look like an Anthropic API key. It starts with sk-ant-.")
-    write_private(KEY_FILE, key)
+    if not re.fullmatch(AIS[ai]["key"], text):
+        raise ValueError(f"That does not look like {AIS[ai]['needs']}." + (" It starts with sk-ant-." if ai == "claude" else " It starts with sk-." if ai == "openai" else ""))
+    write_private(key_file(ai), text)
 
 
 # ---------- time: a container's clock is UTC, so the owner's time zone comes from the browser

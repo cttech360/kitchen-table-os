@@ -13,13 +13,14 @@ services:
       - "127.0.0.1:${KT_PORT:-7940}:7940"
     volumes:
       - "${VAULT_DIR:-./vault}:/vault"   # your notes, an ordinary folder on this computer
-      - data:/data                       # settings, the API key and the voice models
+      - data:/data                       # settings, API keys and the voice models
     environment:
       PUID: "${PUID:-1000}"
       PGID: "${PGID:-1000}"
       KT_VAULT_SHOWN: "${VAULT_DIR:-./vault}"
       KT_ALLOWED_USERS: "${KT_ALLOWED_USERS:-}"
       KT_HOSTS: "${KT_HOSTS:-}"
+    extra_hosts: ["host.docker.internal:host-gateway"]   # only for a local AI model on this computer (docs/ai.md)
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]   # for the first second only, see docker-entrypoint.sh
     security_opt: ["no-new-privileges:true"]

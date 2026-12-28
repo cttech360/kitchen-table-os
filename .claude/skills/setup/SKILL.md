@@ -37,9 +37,11 @@ Tell them not to share passwords, account numbers or other people's private matt
 2. Copy `.env.example` to `.env` and set `VAULT_DIR` to the vault, with forward slashes on Windows (`C:/Users/sam/Vault`).
    On Linux, also set `PUID` and `PGID` to what `id -u` and `id -g` show. Never change the `127.0.0.1` in `compose.yaml`.
 3. Run `start.cmd` or `./start.sh`. The first time takes a few minutes. It opens http://localhost:7940.
-4. The assistant needs an Anthropic API key. Point them to https://platform.claude.com/ to make one, and mention that use is
-   billed separately from a Claude subscription and that they can set a spending limit there. **They paste the key into the
-   Settings page of the app. Never ask for it here, and never look for it in the data volume.** Everything else works without a key.
+4. The assistant needs an AI service. Read `docs/ai.md`, ask what they already have or pay for, and suggest one: Claude with an API key as the
+   default; their ChatGPT plan if they have one and do not want a key; an OpenAI or Gemini key; or a local model if they want nothing to
+   leave a strong computer. Say what it costs and where their questions go. For Gemini, always mention what free use means for private notes.
+   They set it up in the app: Settings, The AI behind it. **They paste any key there themselves. Never ask for it here, and never look for
+   it in the data volume.** For a local model you may install and test it with them, following `docs/ai.md`. Everything else works without an AI.
 5. Voice is optional: Settings, Voice, Switch on. It downloads about 270 MB.
 6. Recommend Tailscale for using Kitchen Table on their phone, and go through `docs/tailscale.md` with them if they want it now. Never suggest
    port forwarding, `tailscale funnel` or another way that puts Kitchen Table on the public internet: it has no password of its own.
@@ -47,5 +49,5 @@ Tell them not to share passwords, account numbers or other people's private matt
    `docs/troubleshooting.md`.
 
 ## 5. Finish
-Tell them the one habit to start with: open the vault folder in Claude Code and type `/morning` at the start of the day and
-`/wrapup` at the end. Give the exact folder. Suggest that they back it up.
+Tell them the one habit to start with: open the vault folder in the AI tool they use and, in Claude Code, type `/morning` at the start
+of the day and `/wrapup` at the end; in another tool, ask for "a morning brief" or "let's wrap up the day". Give the exact folder. Suggest that they back it up.

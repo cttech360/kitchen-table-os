@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 
 import pytest
 
-from kitchen import brain, config, reminders, todos, vault
+from kitchen import ai, brain, config, reminders, todos, vault
 
 
 class Stream:
@@ -28,7 +28,8 @@ def model(monkeypatch):
     def stream(**kw):
         calls.append({**kw, "messages": list(kw["messages"])})
         return Stream(*answers.pop(0))
-    monkeypatch.setattr(brain, "client", lambda: N(messages=N(stream=stream)))
+    config.save_key("claude", "sk-ant-" + "x" * 40)
+    monkeypatch.setattr(ai, "claude_client", lambda: N(messages=N(stream=stream)))
     return N(calls=calls, answers=answers)
 
 
@@ -89,7 +90,7 @@ def test_stopping_keeps_what_was_said(model):
 
 
 def test_without_a_key_it_says_so():
-    with pytest.raises(brain.BrainError, match="API key"):
+    with pytest.raises(ai.Problem, match="API key"):
         ask("hello")
     assert brain.turns() == []
 

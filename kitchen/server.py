@@ -14,11 +14,11 @@ import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, brain, calendars, config, push, reminders, search, todos, vault, voice, weather
+from . import __version__, ai, brain, calendars, chatgpt, config, push, reminders, search, todos, vault, voice, weather
 
 STATIC = Path(__file__).parent / "static"
 HOSTS = {"localhost", "127.0.0.1", "[::1]"} | {h.strip().lower() for h in os.environ.get("KT_HOSTS", "").split(",") if h.strip()}
@@ -77,6 +77,11 @@ async def guard(request: Request, call_next):
     r.headers.update({"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
     r.headers.setdefault("Cache-Control", "no-cache")
     return r
+
+
+@app.exception_handler(ai.Problem)
+async def trouble(_request, e):
+    return JSONResponse({"detail": str(e)}, 400)
 
 
 @app.exception_handler(ValueError)
@@ -270,10 +275,44 @@ async def put_settings(request: Request):
     return await asyncio.get_running_loop().run_in_executor(None, _settings)
 
 
+class Key(BaseModel):
+    ai: str
+    text: str = ""
+
+
 @app.post("/api/key")
-def key(b: Text):
-    config.save_key(b.text)
-    return {"key": bool(config.api_key())}
+def key(b: Key):
+    """Save a key and switch to that service. An empty one removes it."""
+    config.save_key(b.ai, b.text)
+    if b.text.strip():
+        config.save({"ai": b.ai})
+    return {"ready": config.ready(b.ai)}
+
+
+@app.get("/api/models")
+def models(which: str):
+    if which not in config.AIS:
+        raise ValueError("Unknown service.")
+    return ai.models(which)
+
+
+class SignIn(BaseModel):
+    other: bool = False
+
+
+@app.post("/api/chatgpt")
+def chatgpt_begin(b: SignIn, request: Request):
+    return {"url": chatgpt.begin(request.headers.get("host", "").lower(), b.other)}
+
+
+@app.post("/api/chatgpt/out")
+def chatgpt_out():
+    return {"confirmed": chatgpt.sign_out()}
+
+
+@app.get("/auth/callback")
+def chatgpt_back(request: Request):
+    return RedirectResponse(chatgpt.finish(dict(request.query_params)), 303)
 
 
 @app.post("/api/vault")
@@ -371,7 +410,7 @@ class Page:
             try:
                 for piece in brain.respond(text, cancel, spoken=aloud, on_card=lambda c: put("card", c)):
                     put("text", piece)
-            except brain.BrainError as e:
+            except ai.Problem as e:
                 put("error", str(e))
             except Exception as e:  # noqa: BLE001
                 print(f"answer: {type(e).__name__}: {e}", flush=True)

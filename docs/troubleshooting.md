@@ -13,7 +13,10 @@ Start with the log: `docker compose logs --tail 50`.
 | "Kitchen Table can not write in your notes folder" (Linux) | Put the numbers from `id -u` and `id -g` in `.env` as `PUID` and `PGID`, then `docker compose up -d`. |
 | "Kitchen Table does not answer to this address" | Use `http://localhost:7940` on the computer itself and the `https://….ts.net` address elsewhere. An IP address does not work, on purpose. |
 | No microphone or notifications on the phone | They need the `https://….ts.net` address, see [tailscale.md](tailscale.md). On an iPhone, notifications also need the app on the home screen. |
-| The API key was refused | Make a new one at platform.claude.com and paste it in Settings. A Claude subscription is not an API key. |
+| The API key was refused | Make a new one with the service you chose and paste it in Settings. A Claude, ChatGPT or Gemini subscription is not an API key. |
+| ChatGPT sign-in is refused or never comes back | Do it at `http://localhost:7940` on the computer itself. OpenAI does not allow every account yet; use an API key then. See [ai.md](ai.md). |
+| "I can't reach the model at …" | Start Ollama or LM Studio's server. On Linux it must listen on Docker's address, see [ai.md](ai.md). |
+| A local model forgets things or answers nonsense | Raise its context length to 16,000 or more, or use a larger model. |
 | Voice fails or the container stops when it starts | Usually too little memory. Give Docker Desktop at least 2 GB, or leave voice off. |
 | Times are wrong | Settings, Calendar and weather, Time zone. |
 | A name is pronounced badly | Add it to `knowledge/assistant/pronunciation.md` in your vault. |

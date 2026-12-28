@@ -16,8 +16,8 @@ function showTurns(turns) {
   $('#hints').hidden = turns.length > 0;
 }
 function hintsNow() {
-  api('/api/settings').then((s) => $('#hints').replaceChildren(...(s.key ? ['Brief me on my day.', 'What is overdue?', 'Remind me tomorrow at 9 to call the dentist.'].map((t) => h('button', {onclick: () => say(t)}, t))
-    : [h('span', {class: 'dim'}, 'To talk with me, add an API key first.'), h('button', {onclick: () => { location.hash = '#settings'; document.body.classList.remove('talking'); }}, 'Open Settings')]))).catch(() => {});
+  api('/api/settings').then((s) => { $('#plan').hidden = !(s.ready && s.ai === 'chatgpt'); $('#hints').replaceChildren(...(s.ready ? ['Brief me on my day.', 'What is overdue?', 'Remind me tomorrow at 9 to call the dentist.'].map((t) => h('button', {onclick: () => say(t)}, t))
+    : [h('span', {class: 'dim'}, 'To talk with me, choose an AI service first.'), h('button', {onclick: () => { location.hash = '#settings'; document.body.classList.remove('talking'); }}, 'Open Settings')])); }).catch(() => {});
 }
 function cardChip(c) {
   const small = c.kind === 'reminder' ? c.when + (c.repeat ? ' · ' + c.repeat : '') + (c.state === 'done' ? ' · done' : '') : c.project + (c.due ? ' · due ' + dayName(c.due) : '') + ({done: ' · done', doing: ' · in progress'}[c.state] || '');

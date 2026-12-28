@@ -5,6 +5,8 @@ and ARM servers. Free offers change and may have too little memory, so check the
 
 Your notes are then on a rented computer. If you would rather not have that, run Kitchen Table at home and use [Tailscale](tailscale.md).
 
+For the assistant, choose Claude, OpenAI or Gemini with an API key, or your ChatGPT plan ([one extra step](ai.md#chatgpt-plan)). A small server is too weak for a local model.
+
 **Size**: 2 GB of memory with voice, 1 GB without. 15 GB of disk. Ubuntu LTS is a good choice.
 
 1. **Create the server** and connect with the provider's SSH button. In its firewall, allow nothing for Kitchen Table: no port 80, 443 or 7940.

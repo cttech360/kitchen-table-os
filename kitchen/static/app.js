@@ -212,9 +212,7 @@ async function settingsPage() {
   const field = (k, props) => { const i = h('input', {type: 'text', value: s[k], ...props}); i.addEventListener('change', () => put({[k]: i.value})); return i; };
   const choice = (k, all) => h('select', {'aria-label': k, onchange: (e) => put({[k]: e.target.value})}, ...Object.entries(all).map(([v, t]) => h('option', {value: v, selected: v === s[k]}, t)));
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
-  const key = h('input', {type: 'password', placeholder: s.key ? 'A key is saved' : 'sk-ant-…', autocomplete: 'off', 'aria-label': 'Anthropic API key'});
   const cal = h('input', {type: 'password', placeholder: s.calendars ? `${s.calendars} connected. A new link replaces them` : 'https://…/basic.ics', autocomplete: 'off', 'aria-label': 'Calendar links'});
-  const saveKey = async (v) => { try { await api('/api/key', {text: v}); toast(v ? 'Key saved.' : 'Key removed.'); draw(); hintsNow(); } catch (e) { oops(e); } };
   return [h('h1', {}, 'Settings'), h('p', {class: 'sub'}, `Kitchen Table ${s.version}. ${s.notes} notes in ${s.folder}`), h('div', {class: 'stack', style: 'max-width:760px'},
     h('section', {class: 'card'}, h('h2', {}, 'Your assistant'), h('div', {class: 'set'},
       h('label', {}, 'Character'), h('div', {class: 'pick'}, ...Object.entries(s.characters).map(([k, c]) => h('button', {'aria-pressed': String(k === s.character), onclick: () => put({character: k}, c.name + ' it is.')}, h('b', {}, c.name), h('small', {style: 'display:block'}, c.about)))),
@@ -222,10 +220,7 @@ async function settingsPage() {
       h('label', {}, 'Calls you'), field('address', {maxLength: 30, placeholder: 'Your first name, or leave empty', 'aria-label': 'Calls you'}),
       h('label', {}, 'Look'), choice('look', Object.fromEntries(s.looks.map((l) => [l, HUD_LOOKS[l].name]))),
       h('label', {}, 'Color'), h('div', {class: 'pick'}, ...s.colors.map((c) => h('button', {class: 'swatch', style: `background:rgb(${HUD_COLORS[c]})`, 'aria-label': cap(c), 'aria-pressed': String(c === s.color), onclick: () => put({color: c})}))))),
-    h('section', {class: 'card'}, h('h2', {}, 'Anthropic API key'),
-      h('p', {class: 'dim'}, 'The assistant uses Claude. Make a key at ', link('platform.claude.com', 'https://platform.claude.com/'), ' and set a spending limit there. Use is billed to that account, separately from a Claude subscription. Your question goes to Anthropic with the notes needed to answer it.'),
-      h('div', {class: 'set'}, h('label', {}, 'Key'), s.key_from_env ? h('span', {}, 'Set in the .env file.') : h('form', {class: 'row', onsubmit: (e) => { e.preventDefault(); if (key.value.trim()) saveKey(key.value.trim()); }}, key, h('button', {}, 'Save'), s.key && h('button', {type: 'button', onclick: () => saveKey('')}, 'Remove')),
-        h('label', {}, 'Model'), choice('model', s.models))),
+    aiCard(s, put),
     h('section', {class: 'card'}, h('h2', {}, 'Voice'), h('p', {class: 'dim'}, 'Listening and speaking both happen on the computer that runs Kitchen Table. Switching it on downloads about 270 MB, once. It needs about 1 GB of memory.'),
       h('div', {class: 'set'}, h('label', {}, 'Voice'), h('div', {class: 'row'}, h('button', {class: s.voice_on ? '' : 'main', onclick: () => put({voice_on: !s.voice_on}, s.voice_on ? 'Voice is off.' : 'Voice is starting.')}, s.voice_on ? 'Switch off' : 'Switch on'), h('span', {class: s.voice_state.state === 'failed' ? 'err' : 'dim'}, s.voice_on ? s.voice_state.detail : 'Off'),
         s.voice_on && s.voice_state.state === 'failed' && h('button', {onclick: () => put({voice_on: true}, 'Trying again.')}, 'Try again')),
@@ -240,6 +235,48 @@ async function settingsPage() {
       h('label', {}, 'Place name'), field('weather_place', {maxLength: 40, 'aria-label': 'Place name'}),
       h('small', {class: 'wide'}, 'Weather is for the United States only. The weather service gets the location, rounded to about a kilometre.'),
       h('label', {}, 'Time zone'), h('div', {class: 'row'}, h('span', {}, s.timezone || 'not set'), s.timezone !== here && h('button', {onclick: () => put({timezone: here})}, 'Use ' + here)))))];
+}
+/* Which AI answers: one card, with only what the chosen one needs */
+const AI_TEXT = {
+  claude: ['Claude by Anthropic, with an API key', () => ['Make a key at ', link('platform.claude.com', 'https://platform.claude.com/'), ' and set a spending limit there. You pay Anthropic for what you use, separately from a Claude subscription. Your question goes to Anthropic with the notes needed to answer it.']],
+  chatgpt: ['Your ChatGPT plan, without a key', () => ['Sign in, and answers count toward the usage of your ChatGPT plan. OpenAI is still trying this out, so it may not work for every account. Your question goes to OpenAI with the notes needed to answer it.']],
+  openai: ['GPT models, with an API key', () => ['Make a key at ', link('platform.openai.com', 'https://platform.openai.com/api-keys'), ' and set a spending limit there. You pay OpenAI for what you use, separately from a ChatGPT plan. Your question goes to OpenAI with the notes needed to answer it.']],
+  gemini: ['Google\'s models, with an API key', () => ['Make a key at ', link('aistudio.google.com', 'https://aistudio.google.com/apikey'), '. Your question goes to Google with the notes needed to answer it. ', h('b', {}, 'With free use, Google may use what you send to improve its products, and people may read it. For your own notes, switch on billing first.')]],
+  local: ['Ollama, LM Studio and others', () => ['Nothing leaves your computer and it costs nothing, but it needs a strong computer, and answers are slower and less reliable. This one is experimental. The guide docs/ai.md explains how to set it up.']],
+};
+function aiCard(s, put) {
+  const ai = s.ai, a = s.ais[ai], refresh = () => { draw(); hintsNow(); };
+  const choose = async (k) => { await put({ai: k}, s.ais[k].ready ? `Now using: ${s.ais[k].name}.` : 'Finish setting it up below.'); hintsNow(); };
+  const key = h('input', {type: 'password', placeholder: a.key ? 'A key is saved' : {claude: 'sk-ant-…', openai: 'sk-…', local: 'Usually not needed'}[ai] || 'Paste the key', autocomplete: 'off', 'aria-label': 'API key'});
+  const saveKey = async (v) => { try { await api('/api/key', {ai, text: v}); toast(v ? 'Key saved.' : 'Key removed.'); refresh(); } catch (e) { oops(e); } };
+  const signIn = async (other) => { try { location.href = (await api('/api/chatgpt', {other})).url; } catch (e) { oops(e); } };
+  const signOut = async () => { try { toast((await api('/api/chatgpt/out', {})).confirmed ? 'Signed out.' : 'Signed out here. OpenAI did not confirm it: check your connected apps in ChatGPT.'); refresh(); } catch (e) { oops(e); } };
+  const rows = [];
+  if (ai === 'chatgpt') rows.push(h('label', {}, 'Account'), h('div', {class: 'row'}, ...(a.ready
+    ? [h('span', {}, 'Using your ChatGPT plan' + (s.chatgpt.email ? ` (${s.chatgpt.email})` : '')), link('Manage usage', 'https://chatgpt.com/settings/usage'), h('button', {onclick: signOut}, 'Sign out')]
+    : [h('button', {class: 'main', onclick: () => signIn(false)}, 'Continue with ChatGPT'), s.chatgpt.problem && h('button', {onclick: () => signIn(true)}, 'Use another account')])),
+    s.chatgpt.problem && h('p', {class: 'err wide'}, s.chatgpt.problem));
+  if (ai === 'local') {
+    const url = h('input', {type: 'text', value: s.local_url, placeholder: 'http://host.docker.internal:11434/v1', 'aria-label': 'Address'});
+    const use = async (v) => { await put({local_url: v, models: {local: ''}}); hintsNow(); };
+    url.addEventListener('change', () => use(url.value));
+    rows.push(h('label', {}, 'Address'), url, h('span'), h('div', {class: 'row'}, h('button', {onclick: () => use('http://host.docker.internal:11434/v1')}, 'Ollama'), h('button', {onclick: () => use('http://host.docker.internal:1234/v1')}, 'LM Studio')));
+  }
+  if (ai !== 'chatgpt') rows.push(h('label', {}, 'Key'), a.from_env ? h('span', {}, 'Set outside the app.') : h('form', {class: 'row', onsubmit: (e) => { e.preventDefault(); if (key.value.trim()) saveKey(key.value.trim()); }}, key, h('button', {}, 'Save'), a.key && h('button', {type: 'button', onclick: () => saveKey('')}, 'Remove')));
+  if (a.ready) {
+    const note = h('span', {class: 'dim'}), pick = h('select', {'aria-label': 'Model', onchange: () => put({models: {[ai]: pick.value}})}, h('option', {value: a.model}, a.model || 'Looking…'));
+    rows.push(h('label', {}, 'Model'), h('div', {class: 'row'}, pick, note));
+    api('/api/models?which=' + ai).then((all) => {
+      const ids = Object.keys(all);
+      if (!ids.length) { note.textContent = ai === 'local' ? 'It answers, but has no models yet.' : 'No models found.'; return; }
+      const now = a.model || ids[0];
+      pick.replaceChildren(...(all[now] ? [] : [h('option', {value: now}, now)]), ...ids.map((i) => h('option', {value: i}, all[i])));
+      pick.value = now;
+    }).catch((e) => { note.className = 'err'; note.textContent = e.message; });
+  }
+  return h('section', {class: 'card'}, h('h2', {}, 'The AI behind it'),
+    h('div', {class: 'pick ais'}, ...Object.entries(s.ais).map(([k, x]) => h('button', {'aria-pressed': String(k === ai), onclick: () => choose(k)}, h('b', {}, x.name), h('small', {style: 'display:block'}, AI_TEXT[k][0])))),
+    h('p', {class: 'dim'}, ...AI_TEXT[ai][1]()), h('div', {class: 'set'}, ...rows));
 }
 async function sample(name) {
   try {
