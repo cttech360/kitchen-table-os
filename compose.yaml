@@ -1,0 +1,30 @@
+# Start: docker compose up -d      Then open http://localhost:7940
+name: kitchen-table-os
+services:
+  kitchen-table:
+    build: .
+    image: kitchen-table-os:local
+    container_name: kitchen-table
+    restart: unless-stopped
+    init: true
+    ports:
+      # Only this computer. Other devices come in through Tailscale (docs/tailscale.md).
+      # Leave 127.0.0.1 in place: without it, Docker opens the port to the whole network, past most firewalls.
+      - "127.0.0.1:${KT_PORT:-7940}:7940"
+    volumes:
+      - "${VAULT_DIR:-./vault}:/vault"   # your notes, an ordinary folder on this computer
+      - data:/data                       # settings, the API key and the voice models
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      KT_VAULT_SHOWN: "${VAULT_DIR:-./vault}"
+      KT_ALLOWED_USERS: "${KT_ALLOWED_USERS:-}"
+      KT_HOSTS: "${KT_HOSTS:-}"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]   # for the first second only, see docker-entrypoint.sh
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: { max-size: 5m, max-file: "3" }
+
+volumes:
+  data:

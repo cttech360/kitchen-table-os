@@ -1,0 +1,163 @@
+"""Settings, kept in the data folder (never in the notes). The API key has its own file and is never sent to the browser."""
+import datetime as dt
+import json
+import os
+import re
+import threading
+import urllib.parse
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HERE = Path(__file__).resolve().parent.parent
+DATA = Path(os.environ.get("KT_DATA", HERE / "data")).resolve()
+VAULT = Path(os.environ.get("KT_VAULT", HERE / "vault")).resolve()
+TEMPLATE = HERE / "vault-template"
+FILE = DATA / "settings.json"
+KEY_FILE = DATA / "anthropic-key"
+
+CHARACTERS = {
+    "norm": {"name": "Norm", "voice": "am_michael", "look": "globe", "color": "gold",
+             "about": "Easygoing and plain-spoken",
+             "manner": "easygoing, plain-spoken and warm, like a level-headed friend who is good at keeping things straight. "
+                       "A little dry humour now and then; never gushing, never corporate."},
+    "sterling": {"name": "Sterling", "voice": "sterling", "look": "rings", "color": "cyan",
+                 "about": "A composed British butler",
+                 "manner": "a composed, quietly witty British butler: dry, precise and discreet; never gushing, never robotic."},
+}
+LOOKS = ("rings", "liquid", "waves", "globe", "bars", "face")          # drawn in static/hud.js
+COLORS = ("cyan", "emerald", "gold", "coral", "violet", "white")
+MODELS = {"claude-opus-5-6": "Opus 5.6: most capable", "claude-sonnet-5-6": "Sonnet 5.6: quick and capable, costs less",
+          "claude-haiku-5-5": "Haiku 5.5: fastest, costs least"}
+DEFAULT = {"character": "norm", "name": "Norm", "voice": "am_michael", "look": "globe", "color": "gold", "speed": 1.05, "speak": True,
+           "address": "", "model": "claude-opus-5-6", "timezone": "", "calendars": [], "weather_at": "", "weather_place": "", "voice_on": False}
+_lock = threading.RLock()
+_now = {"at": None, "value": dict(DEFAULT)}
+
+
+def write_private(path, text):
+    """Replace a file in one go, readable by this user only."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def get():
+    with _lock:
+        try:
+            at = FILE.stat().st_mtime_ns
+            if at != _now["at"]:
+                _now.update(at=at, value={**DEFAULT, **json.loads(FILE.read_text(encoding="utf-8"))})
+        except (OSError, ValueError, TypeError):
+            _now.update(at=None, value=dict(DEFAULT))
+        return json.loads(json.dumps(_now["value"]))
+
+
+def _check(k, v):
+    if k == "name":
+        v = " ".join(str(v).split())
+        if not re.fullmatch(r"[^\W\d_][\w -]{0,19}", v):          # it goes into prompts and pages
+            raise ValueError("A name needs 1 to 20 letters, digits, spaces or hyphens, and starts with a letter.")
+    elif k == "address":
+        v = " ".join(str(v).split())
+        if v and not re.fullmatch(r"[^\W\d_][\w .'-]{0,29}", v):
+            raise ValueError("What should I call you? Use up to 30 letters.")
+    elif k == "speed":
+        v = float(v)
+        if not 0.7 <= v <= 1.5:
+            raise ValueError("The speed must be between 0.7 and 1.5.")
+    elif k in ("speak", "voice_on"):
+        v = bool(v)
+    elif k == "timezone":
+        if v:
+            try:
+                ZoneInfo(str(v))
+            except Exception:  # noqa: BLE001
+                raise ValueError("That time zone is unknown.") from None
+    elif k == "calendars":
+        v = [str(u).strip().replace("webcal://", "https://", 1) for u in v if str(u).strip()]
+        if len(v) > 10 or any(len(u) > 1000 or urllib.parse.urlsplit(u).scheme != "https" for u in v):
+            raise ValueError("A calendar link must start with https:// or webcal://.")
+    elif k == "weather_at":
+        v = str(v).replace(" ", "")
+        if v:
+            if not re.fullmatch(r"-?\d{1,2}(\.\d+)?,-?\d{1,3}(\.\d+)?", v):
+                raise ValueError("The location must look like 38.90,-77.04.")
+            v = ",".join(f"{float(x):.2f}" for x in v.split(","))      # about a kilometre: precise enough for weather
+    elif k == "weather_place":
+        v = " ".join(str(v).split())[:40]
+    else:
+        allowed = {"character": CHARACTERS, "look": LOOKS, "color": COLORS, "model": MODELS}.get(k)
+        if k == "voice":
+            from . import voice
+
+            allowed = voice.VOICES
+        if allowed is None or v not in allowed:
+            raise ValueError(f"Unknown choice for {k}.")
+    return v
+
+
+def save(changes):
+    """Change some settings; all or none. Choosing a character also brings its name, voice and look."""
+    good = {k: _check(k, v) for k, v in changes.items()}
+    if "character" in good:
+        c = CHARACTERS[good["character"]]
+        good = {**{k: c[k] for k in ("name", "voice", "look", "color")}, **good}
+    with _lock:
+        write_private(FILE, json.dumps({**get(), **good}, indent=1))
+        return get()
+
+
+def for_page():
+    """What the browser may see: no key, and calendar links only as a count, because they work like a password."""
+    s = get()
+    n = len(s.pop("calendars"))
+    return {**s, "calendars": n, "key": bool(api_key()), "key_from_env": bool(os.environ.get("ANTHROPIC_API_KEY")),
+            "characters": {k: {"name": c["name"], "about": c["about"]} for k, c in CHARACTERS.items()}, "looks": LOOKS, "colors": COLORS, "models": MODELS}
+
+
+def api_key():
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return os.environ["ANTHROPIC_API_KEY"].strip()
+    try:
+        return KEY_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def save_key(key):
+    key = str(key).strip()
+    if not key:
+        KEY_FILE.unlink(missing_ok=True)
+        return
+    if not re.fullmatch(r"sk-ant-[\w-]{20,300}", key):
+        raise ValueError("That does not look like an Anthropic API key. It starts with sk-ant-.")
+    write_private(KEY_FILE, key)
+
+
+# ---------- time: a container's clock is UTC, so the owner's time zone comes from the browser
+
+def tz():
+    name = get()["timezone"] or os.environ.get("TZ", "")
+    try:
+        return ZoneInfo(name)
+    except Exception:  # noqa: BLE001
+        return dt.datetime.now().astimezone().tzinfo
+
+
+def now():
+    """The owner's wall clock, without a zone."""
+    return dt.datetime.now(tz()).replace(tzinfo=None)
+
+
+def today():
+    return now().date()
+
+
+def clock(t):
+    return f"{t.hour % 12 or 12}{f':{t:%M}' if t.minute else ''} {'AM' if t.hour < 12 else 'PM'}"
+
+
+def day_name(d):
+    return f"{d:%A}, {d:%B} {d.day}"

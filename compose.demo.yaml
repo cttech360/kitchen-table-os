@@ -1,0 +1,14 @@
+# Try Kitchen Table with the notes of a made-up person. Nothing is kept after it stops, except the voice models.
+#   docker compose -f compose.demo.yaml up --build      Then open http://localhost:7941
+name: kitchen-table-demo
+services:
+  kitchen-table-demo:
+    build: .
+    image: kitchen-table-os:local
+    init: true
+    ports: ["127.0.0.1:7941:7940"]
+    environment: { KT_DEMO: "1", KT_VAULT_SHOWN: "the demo" }
+    tmpfs: ["/vault:mode=1777"]
+    volumes: ["demo-data:/data"]
+volumes:
+  demo-data:

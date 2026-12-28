@@ -1,0 +1,75 @@
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+from kitchen import config, server, vault, voice
+
+
+def test_home_and_changes(web):
+    assert web.get("/").status_code == 200 and web.get("/healthz").json() == {"ok": True}
+    c = web.post("/api/todo", json={"text": "Call the bank", "due": "2030-01-29"}).json()
+    assert web.get("/api/home").json()["week"][0]["text"] == "Call the bank"
+    assert web.post("/api/undo", json={"text": c["undo"]}).status_code == 200 and web.get("/api/home").json()["week"] == []
+    assert web.post("/api/undo", json={"text": c["undo"]}).status_code == 409
+    assert web.post("/api/capture", json={"text": "An idea"}).json()["undo"] and web.get("/api/home").json()["log"]["notes"] == ["09:00 An idea"]
+    assert web.get("/api/day").json() == {"calendar": {"on": False, "error": "", "days": []}, "weather": {"on": False}}
+
+
+def test_other_websites_are_kept_out(web):
+    assert web.get("/api/notes", headers={"host": "evil.example"}).status_code == 403                  # a name that was pointed at this computer
+    for h in ({"origin": "https://evil.example"}, {"origin": "null"}, {"sec-fetch-site": "cross-site"}):
+        assert web.post("/api/capture", json={"text": "x"}, headers=h).status_code == 403
+    for h in ({"origin": "https://evil.example"}, {"host": "evil.example"}):
+        with pytest.raises(WebSocketDisconnect), web.websocket_connect("/ws", headers={"host": "localhost:7940", **h}):
+            pass
+
+
+def test_tailscale(web, monkeypatch):
+    ts = {"host": "box.tail1234.ts.net", "x-forwarded-for": "100.64.0.1"}
+    assert web.get("/api/home", headers=ts).status_code == 200
+    monkeypatch.setattr(server, "USERS", {"me@example.com"})
+    assert web.get("/api/home").status_code == 200 and web.get("/api/home", headers=ts).status_code == 403
+    assert web.get("/api/home", headers={**ts, "host": "localhost:7940"}).status_code == 403
+    assert web.get("/api/home", headers={**ts, "tailscale-user-login": "Me@example.com"}).status_code == 200
+
+
+def test_secrets_stay_here(web):
+    key, link = "sk-ant-" + "x" * 40, "https://calendar.example/private-abc/basic.ics"
+    assert web.post("/api/key", json={"text": "hello"}).status_code == 400 and web.post("/api/key", json={"text": key}).json() == {"key": True}
+    assert config.api_key() == key
+    web.put("/api/settings", json={"calendars": [link.replace("https", "webcal")]})
+    s = web.get("/api/settings").text
+    assert key not in s and "private-abc" not in s and config.get()["calendars"] == [link]
+    assert vault.root() not in config.KEY_FILE.parents
+
+
+def test_settings(web):
+    s = web.put("/api/settings", json={"character": "sterling"}).json()
+    assert (s["name"], s["voice"], s["look"]) == ("Sterling", "sterling", "rings")
+    assert web.put("/api/settings", json={"weather_at": "38.89511, -77.03637", "timezone": "America/New_York"}).json()["weather_at"] == "38.90,-77.04"
+    for bad in ({"name": "<b>"}, {"model": "x"}, {"timezone": "Mars/Base"}, {"calendars": ["file:///etc/passwd"]}, {"other": 1}, {"speed": "fast"}):
+        assert web.put("/api/settings", json=bad).status_code == 400, bad
+    assert web.get("/manifest.webmanifest").json()["name"] == "Sterling"
+
+
+def test_editing_a_note_that_changed(web):
+    n = web.get("/api/note", params={"path": "os/priorities.md"}).json()
+    vault.write("os/priorities.md", "changed elsewhere")
+    assert web.post("/api/note", json={"path": n["path"], "text": "mine", "was": n["text"]}).status_code == 409
+    assert web.post("/api/note", json={"path": n["path"], "text": "mine", "was": "changed elsewhere"}).status_code == 200 and vault.read(n["path"]) == "mine"
+    assert web.get("/api/note", params={"path": "../x.md"}).status_code == 400 and web.get("/api/note", params={"path": "nope.md"}).status_code == 404
+
+
+def test_talking_without_a_key(web):
+    with web.websocket_connect("/ws", headers={"host": "localhost:7940", "origin": "http://localhost:7940"}) as ws:
+        assert ws.receive_json()["type"] == "hello"
+        ws.send_json({"type": "text", "text": "hello"})
+        got = [ws.receive_json() for _ in range(3)]
+        assert [g["type"] for g in got] == ["you", "state", "done"] and "API key" in got[2]["error"]
+
+
+def test_sentences_and_speech():
+    assert server.sentences("This is the first sentence. And th") == (["This is the first sentence."], "And th")
+    assert server.sentences("Yes. That is done", True) == (["Yes. That is done"], "")
+    vault.write("knowledge/assistant/pronunciation.md", "- Siobhan: shi-vawn\n")
+    assert voice.speakable("**Two to-dos** for Siobhan: 50% [here](x.md)") == "Two too-dooz for shi-vawn: 50 percent here"
+    assert voice.speakable("One to-do to do") == "One too-doo to do"
