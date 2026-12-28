@@ -2,7 +2,7 @@
 # Installs Kitchen Table on a Mac (Apple chip) or Linux, without Docker and without administrator rights:  sh install.sh
 # Run it again to update.  sh install.sh uninstall  removes it and leaves your notes.
 set -eu
-SOURCE="https://github.com/cttech360/kitchen-table-os/archive/refs/heads/main.tar.gz"
+SOURCE="https://github.com/kitchentableos/kitchen-table-os/archive/refs/heads/main.tar.gz"
 UV="https://github.com/astral-sh/uv/releases/download/0.14.0"
 
 say() { printf '  %s\n' "$1"; }

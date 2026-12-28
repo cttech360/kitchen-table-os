@@ -23,7 +23,7 @@ No Docker, no administrator, nothing to type except on a Mac or Linux. It takes 
 From then on, use the **Kitchen Table** icon. To update, download the folder again and repeat step 2.
 
 **On a Mac or Linux** you can also skip the folder, now and for every update:
-`curl -fsSL https://raw.githubusercontent.com/cttech360/kitchen-table-os/main/install.sh | sh`
+`curl -fsSL https://raw.githubusercontent.com/kitchentableos/kitchen-table-os/main/install.sh | sh`
 
 ### Remove it
 

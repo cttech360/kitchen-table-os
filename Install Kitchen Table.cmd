@@ -10,7 +10,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([IO.F
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"      # its progress bar makes downloads many times slower
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$Source = "https://github.com/cttech360/kitchen-table-os/archive/refs/heads/main.zip"
+$Source = "https://github.com/kitchentableos/kitchen-table-os/archive/refs/heads/main.zip"
 $Uv = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip"
 $UvSum = "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
 $Root = Join-Path $env:LOCALAPPDATA "KitchenTable"
