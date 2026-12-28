@@ -32,12 +32,11 @@ remove the `TODO:` lines you replaced. Show them the result and ask what to corr
 Tell them not to share passwords, account numbers or other people's private matters; leave those out if they do.
 
 ## 4. The app, if they want it
-1. Kitchen Table runs in Docker. Check with `docker compose version` and `docker info`. If it is missing, explain what it is in one sentence
-   and point them to Docker Desktop (Windows, macOS) or Docker Engine (Linux) at https://docs.docker.com/get-started/get-docker/.
-   They install it themselves; on Windows it may ask for a restart. Continue when `docker info` works.
+1. Kitchen Table runs in Docker. Explain that in one sentence, then run `start.cmd check` (Windows) or `./start.sh check`. It says exactly
+   what is missing. They install Docker themselves; on Windows it may ask for a restart. Repeat the check until it passes.
 2. Copy `.env.example` to `.env` and set `VAULT_DIR` to the vault, with forward slashes on Windows (`C:/Users/sam/Vault`).
-   On Linux, also set `PUID` and `PGID` when `id -u` or `id -g` is not 1000. Never change the `127.0.0.1` in `compose.yaml`.
-3. Run `docker compose up -d --build` in this folder. The first time takes a few minutes. Then open http://localhost:7940.
+   On Linux, also set `PUID` and `PGID` to what `id -u` and `id -g` show. Never change the `127.0.0.1` in `compose.yaml`.
+3. Run `start.cmd` or `./start.sh`. The first time takes a few minutes. It opens http://localhost:7940.
 4. The assistant needs an Anthropic API key. Point them to https://platform.claude.com/ to make one, and mention that use is
    billed separately from a Claude subscription and that they can set a spending limit there. **They paste the key into the
    Settings page of the app. Never ask for it here, and never look for it in the data volume.** Everything else works without a key.

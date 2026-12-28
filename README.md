@@ -13,18 +13,24 @@ You can use only the vault, or the vault and the app.
 
 ## Start
 
-**With Claude Code** (easiest): download this folder, open it in Claude Code and type `/setup`. It asks a few questions, creates your
-vault and helps with the rest.
+First get this folder: the green **Code** button, **Download ZIP**, and unpack it. Or `git clone` it, if you use git.
 
-**By yourself**, on Windows, macOS or Linux:
+| | Start it | Just look around first |
+|---|---|---|
+| **Windows** | Double-click `start.cmd` | `.\start.cmd demo` in a terminal |
+| **macOS, Linux** | `./start.sh` in a terminal | `./start.sh demo` |
 
-1. Install [Docker](https://docs.docker.com/get-started/get-docker/): Docker Desktop on Windows and macOS. Start it.
-2. Copy `.env.example` to `.env`, and set `VAULT_DIR` to the folder for your notes, for example `C:/Users/you/Vault`.
-3. In this folder, run `docker compose up -d --build`. The first time takes a few minutes.
-4. Open <http://localhost:7940>. In Settings, add an [Anthropic API key](https://platform.claude.com/) for the assistant and switch on voice
-   if you like. Everything except the assistant works without a key.
+The script does the rest: it checks for [Docker](https://docs.docker.com/get-started/get-docker/) and tells you how to get it (on Windows it
+can install it for you), starts it, asks where to keep your notes, and opens the page at <http://localhost:7940>. The first time takes a few
+minutes. The look-around version uses a made-up person's notes and changes nothing.
 
-**Just looking?** `docker compose -f compose.demo.yaml up --build` runs it with the notes of a made-up person, on <http://localhost:7941>.
+Then, in Settings, add an [Anthropic API key](https://platform.claude.com/) for the assistant and switch on voice if you like. Everything
+except the assistant works without a key.
+
+**Prefer to be guided?** Open this folder in Claude Code and type `/setup`. It helps you install everything and fills in your notes with you.
+
+What you need: Windows 10 or 11, macOS, or Linux, with 4 GB of memory or more and about 5 GB of free disk space. On Windows, Docker may ask
+for a restart, and it uses a part of Windows called WSL that it sets up itself.
 
 ## On your phone, or on a server
 
@@ -45,7 +51,8 @@ notifications work on your phone. The same goes for a [small cloud server](docs/
 
 ## Looking after it
 
-- **Update**: `git pull`, then `docker compose up -d --build`. Your vault and settings stay.
+- **Update**: `git pull` (or unpack a new ZIP over this folder), then start it again the same way. Your notes and settings stay.
+- **Stop**: `.\start.cmd stop` or `./start.sh stop`.
 - **Back up** the vault like any important folder. Settings, reminders and the voice are in a Docker volume called `kitchen-table-os_data`;
   `docker compose down` keeps it, `docker compose down -v` deletes it.
 - **Start with the computer**: on Windows and macOS, switch on "Start Docker Desktop when you sign in". Kitchen Table then starts by itself.

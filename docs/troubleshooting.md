@@ -4,7 +4,10 @@ Start with the log: `docker compose logs --tail 50`.
 
 | What you see | What to do |
 |---|---|
-| `docker` is not found, or "cannot connect to the Docker daemon" | Start Docker Desktop and wait until it says it is running. On Linux: `sudo systemctl start docker`. |
+| Anything about Docker | Run `.\start.cmd check` or `./start.sh check`: it finds the usual causes and says what to do. |
+| "`docker` is not recognized" right after installing it | Close all terminal windows, also VS Code, and open a new one. |
+| "failed to connect to the docker API" or "Is the docker daemon running?" | Open Docker Desktop, accept its terms and wait for "Engine running". On Linux: `sudo systemctl enable --now docker`. |
+| Docker Desktop mentions WSL | Run `wsl --update` in a terminal, then restart Windows. |
 | "port is already allocated" | Put `KT_PORT=7950` in `.env`, run `docker compose up -d`, and use that number in the address (and in `tailscale serve`). |
 | The page asks to create a vault, but you have one | `VAULT_DIR` in `.env` points somewhere else. On Windows write `C:/Users/you/Vault`, with forward slashes. Then `docker compose up -d`. |
 | "Kitchen Table can not write in your notes folder" (Linux) | Put the numbers from `id -u` and `id -g` in `.env` as `PUID` and `PGID`, then `docker compose up -d`. |
