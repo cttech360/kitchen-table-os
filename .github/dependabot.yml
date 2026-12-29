@@ -1,0 +1,18 @@
+# Every Monday: one pull request with newer versions of the app's Python parts, and one for the tools the tests use.
+# Friends get new versions from uv.lock when they run the installer again, so merge only when the tests pass.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/New_York }
+    versioning-strategy: lockfile-only          # stay within the limits in pyproject.toml
+    allow: [{ dependency-type: all }]           # also the parts that other parts bring along
+    cooldown: { default-days: 7 }               # let others find broken releases first; security fixes don't wait
+    groups:
+      python: { applies-to: version-updates, patterns: ["*"] }
+      python-security: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/New_York }
+    groups:
+      actions: { patterns: ["*"] }
