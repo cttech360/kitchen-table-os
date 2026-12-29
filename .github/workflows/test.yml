@@ -10,13 +10,13 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv run --extra voice pytest -q
   windows-script:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - shell: cmd
         run: start.cmd help
   # The real thing: install, open, stop and remove
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env: { KT_NO_OPEN: "1" }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - shell: cmd
         run: call "Install Kitchen Table.cmd" < NUL
       - shell: pwsh
@@ -53,12 +53,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     env: { KT_NO_OPEN: "1" }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: sh install.sh && sh install.sh
       - run: echo y | sh install.sh uninstall
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: docker compose build
       - run: ./start.sh demo && curl -fsS http://localhost:7941/api/home && ./start.sh stop
