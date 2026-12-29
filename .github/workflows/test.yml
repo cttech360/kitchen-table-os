@@ -1,5 +1,10 @@
 name: Tests
-on: [push, pull_request]
+on:
+  push: { branches: [main] }          # other branches are tested through their pull request
+  pull_request:
+concurrency:                          # a newer push replaces tests that are still waiting or running for the same branch
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
