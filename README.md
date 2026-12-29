@@ -81,6 +81,7 @@ notifications work on your phone. Settings, **Phone and other devices** shows th
   `kitchen-table-os_data`; `docker compose down` keeps it, `docker compose down -v` deletes it.
 - **Shared computer?** Anybody who can sign in to this computer while Kitchen Table runs can open its page.
 - **Trouble**: see [docs/troubleshooting.md](docs/troubleshooting.md).
+- **Found a security problem?** Please report it privately: [SECURITY.md](SECURITY.md).
 
 Limits for now: speech is English only, weather is for the United States only, and it is made for one person.
 
