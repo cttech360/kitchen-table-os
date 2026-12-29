@@ -201,8 +201,8 @@ def stop():
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/app", b'{"stop": true}', {"Content-Type": "application/json"})
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5).close()
         until = time.time() + 15
-        while running() and time.time() < until:
-            time.sleep(.2)
+        while (running() or _busy()) and time.time() < until:
+            time.sleep(.05)                      # it stops answering first, tidies up, and lets go of the lock last
         if WIN and pid:
             _gone(pid)
 

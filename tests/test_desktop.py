@@ -3,10 +3,12 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -86,6 +88,22 @@ def test_stop_waits_until_it_is_gone(program):
         time.sleep(.02)                                           # it does not answer yet at this moment, and stopping has to work all the same
     assert program("stop") == 0
     assert p.wait(5) == 0
+
+
+def test_stop_waits_for_the_tidying_up(monkeypatch, tmp_path):
+    """It no longer answers, but still has its lock: not closed yet."""
+    from kitchen import desktop
+
+    answers = iter([7940])
+    monkeypatch.setattr(desktop, "DATA", tmp_path)
+    monkeypatch.setattr(desktop, "RUN", tmp_path / "run.json")
+    monkeypatch.setattr(desktop, "running", lambda: next(answers, None))
+    monkeypatch.setattr(desktop.urllib.request, "build_opener", mock.MagicMock())
+    lock = desktop._lock()
+    closing = threading.Timer(.5, lock.close)
+    closing.start()
+    desktop.stop()
+    assert lock.closed
 
 
 def test_in_docker_nothing_of_this(web):
